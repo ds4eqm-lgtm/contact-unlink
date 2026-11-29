@@ -344,8 +344,11 @@ $copy = {
       }
     }
   } catch {
-    try { $mw.Close() } catch { }
-    St @{ busy = $false; last = @{ ok = $false; resume = $true; msg = "모바일 폰 연결이 끊겼습니다 (12초 동안 여러 번 다시 찾아도 모바일 폰이 보이지 않음). 받은 것 $($S.n)개까지 PC에 남았습니다. 다시 꽂으면 처음부터 하지 않고 이어서 합니다" } }; return
+    $err = "$_"; try { $mw.Close() } catch { }
+    # Ver0.169: 예전에는 어떤 오류든 "연결이 끊겼습니다"로만 보여 연결이 멀쩡해도 자꾸 떴다. 이제 정말 모바일 폰이 안 보일 때만 끊김이라고 하고, 아니면 실제 오류를 적고 저절로 다시 한다
+    try { Add-Content -LiteralPath (Join-Path $dst '.오류기록.txt') -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + "`t" + $err) -Encoding UTF8 } catch { }
+    if (-not (FindAgain)) { St @{ busy = $false; last = @{ ok = $false; resume = $true; at = (Get-Date).ToString('HH:mm'); msg = "모바일 폰 연결이 끊겼습니다 (12초 동안 여러 번 다시 찾아도 모바일 폰이 보이지 않음). 받은 것 $($S.n)개까지 PC에 남았습니다. 다시 꽂으면 처음부터 하지 않고 이어서 합니다" } }; return }
+    St @{ busy = $false; last = @{ ok = $false; resume = $true; retry = $true; at = (Get-Date).ToString('HH:mm'); msg = "잠깐 멈춤 (연결은 그대로입니다). 받은 것 $($S.n)개까지 PC에 남았고 45초 뒤 저절로 이어서 합니다. 까닭: $($err.Substring(0, [math]::Min(120, $err.Length)))" } }; return
   }
   try { $mw.Close() } catch { }
   if (-not $S.stop -and -not (FindAgain)) { St @{ busy = $false; last = @{ ok = $false; resume = $true; msg = "모바일 폰 연결이 끊겼습니다 (12초 동안 여러 번 다시 찾아도 모바일 폰이 보이지 않음). 받은 것 $($S.n)개까지 PC에 남았습니다. 다시 꽂으면 처음부터 하지 않고 이어서 합니다" } }; return }
@@ -358,7 +361,7 @@ $copy = {
     $perfect = ($bad -eq 0) -and ($S.left -eq 0)
     $msg = $(if ($perfect) { "완벽합니다. PC와 모바일 폰이 똑같습니다 (빠른 백업: 파일 $cnt개 모두 같음, 바뀐 것만 새로 받음 $($S.n)개, $secAll초$yTxt, 모두 지문값 확인)" }
       elseif ($bad -eq 0) { "백업했습니다 (빠른 백업: 파일 $cnt개 중 $match개 같음, 새로 받음 $($S.n)개, $secAll초$yTxt). USB로는 안 보이는 숨은 사진 $($S.left)개는 다음 USB 연결이나 와이파이 백업 때 받습니다" }
-      else { "다른 것이 있습니다: 파일 $cnt개 중 PC에 같은 것 $match개, 문제 $bad개. 다시 꽂거나 [지금 바로 시작]을 누르면 다른 것만 다시 받습니다" })
+      else { "다른 것이 있습니다: 파일 $cnt개 중 PC와 똑같은 것 $match개, 복사하다 실패한 것 $bad개 (보통 백업하는 사이 모바일 폰에서 바뀐 파일). 다시 꽂거나 [지금 바로 시작]을 누르면 다른 것만 다시 받습니다" })
     St @{ busy = $false; done = $S.n; total = $S.n; last = @{ ok = ($bad -eq 0); fast = $true; msg = $msg; files = $cnt; match = $match; copied = $S.n; miss = $S.left; sec = $secAll; yieldSec = [int]$S.yieldSec } }
     return
   }
@@ -367,10 +370,12 @@ $copy = {
   # Ver0.71: 끝나면 모바일 폰 파일 목록과 PC 파일을 하나하나 비교한다(있는지, 크기가 같은지)
   St @{ busy = $true; phase = 'compare'; done = 0; total = $list.Count; msg = '모바일 폰과 PC를 비교하는 중…' }
   $match = 0; $ci = 0
-  foreach ($x in $list) { $p = Join-Path (JP $dst $x.rel) $x.name; if ((Test-Path -LiteralPath $p) -and ($x.size -le 0 -or (Get-Item -LiteralPath $p).Length -eq $x.size)) { $match++ }; $ci++; if ($ci % 500 -eq 0) { St @{ busy = $true; phase = 'compare'; done = $ci; total = $list.Count; msg = "모바일 폰과 PC를 비교하는 중: $ci / $($list.Count)개" } } }
+  $diffEg = New-Object System.Collections.ArrayList
+  foreach ($x in $list) { $p = Join-Path (JP $dst $x.rel) $x.name; if (-not (Test-Path -LiteralPath $p) -and $ren.ContainsKey($x.name)) { $p = Join-Path (JP $dst $x.rel) $ren[$x.name] }   # Ver0.170: 대표님이 이름을 바꾼 백업도 같은 것으로
+    if ((Test-Path -LiteralPath $p) -and ($x.size -le 0 -or (Get-Item -LiteralPath $p).Length -eq $x.size)) { $match++ } elseif ($diffEg.Count -lt 3) { [void]$diffEg.Add($x.name) }; $ci++; if ($ci % 500 -eq 0) { St @{ busy = $true; phase = 'compare'; done = $ci; total = $list.Count; msg = "모바일 폰과 PC를 비교하는 중: $ci / $($list.Count)개" } } }
   $bad = $S.bad; $n = $S.n
   $perfect = ($bad -eq 0) -and ($match -eq $list.Count)
-  $msg = $(if ($perfect) { "완벽합니다. PC와 모바일 폰이 똑같습니다 (파일 $($list.Count)개 모두 같음, 새로 복사 $n개, 지난번에 끝내서 건너뜀 $($S.skip)개, 사진은 지문값까지 확인$yTxt)" } else { "다른 것이 있습니다: 모바일 폰 $($list.Count)개 중 PC에 같은 것 $match개, 문제 $bad개. [지금 바로 시작]을 다시 누르면 다른 것만 다시 복사합니다" })
+  $msg = $(if ($perfect) { "완벽합니다. PC와 모바일 폰이 똑같습니다 (파일 $($list.Count)개 모두 같음, 새로 복사 $n개, 지난번에 끝내서 건너뜀 $($S.skip)개, 사진은 지문값까지 확인$yTxt)" } else { "다른 것이 있습니다: 모바일 폰 파일 $($list.Count)개 중 PC와 똑같은 것 $match개, 아직 다른 것 $($list.Count - $match)개$(if ($diffEg.Count) { ' (예: ' + ($diffEg -join ', ') + ')' }), 복사하다 실패한 것 $bad개. 보통 백업하는 사이 모바일 폰에서 새로 생기거나 바뀐 파일입니다. 다시 꽂거나 [지금 바로 시작]을 누르면 다른 것만 다시 받습니다" })
   St @{ busy = $false; done = $n; total = $n; last = @{ ok = $perfect; msg = $msg; files = $list.Count; match = $match; copied = $n } }
 }
 # ---------- Ver0.106: PC → 모바일 폰 되살리기 (USB) ----------
@@ -560,6 +565,7 @@ function AutoUsb {
     if (-not $script:cdAt) { $script:cdAt = [DateTime]::Now; $script:pfHide = $false; return }
     if (([DateTime]::Now - $script:cdAt).TotalSeconds -lt 10) { return }
   }
+  if ($script:autoN -eq 0) { try { SelfUpd $true } catch { } }   # Ver0.170: 꽂을 때마다 먼저 새 판 확인(3분에 한 번). 새 판이면 바꿔 다시 켠 뒤 그 새 판이 백업한다
   StartCopy ''
   $ni.ShowBalloonTip(5000, '묶인 연락처 풀기 PC', $(if ($script:autoN -gt 1) { '모바일 폰 대답이 늦어 멈췄던 백업을 이어서 받습니다 (창은 열지 않습니다)' } else { 'USB 모바일 폰: 바뀐 연락처 백업만 뒤에서 받습니다. 사진·동영상을 복사하시면 그동안 쉬어 속도를 빼앗지 않습니다' }), 'Info')
 }
@@ -621,14 +627,16 @@ function PTick {
 }
 # ---------- Ver0.166: 도우미도 스스로 새 판으로 (창을 열지 않아도). 30분마다 살피고, 받는 일이 없을 때만 바꿔 다시 켠다 ----------
 $updAt = [DateTime]::Now.AddMinutes(-28)
+# Ver0.170 (대표님 지시): 지금 돌고 있는 도우미의 지문값. 디스크의 도우미 파일이 (PC판 [업데이트] 등으로) 바뀌었는데 예전 판이 계속 돌면 일이 없을 때 저절로 새 판으로 다시 켠다
+$myHash = ''; try { $myHash = (Get-FileHash (Join-Path $D '묶인연락처풀기_PC.bat') -Algorithm SHA256).Hash.ToLower() } catch { }
 function SelfRestart {
   $bat = Join-Path $D '묶인연락처풀기_PC.bat'
   $ni.Visible = $false; try { $L.Stop() } catch { }
   Start-Process -FilePath $bat -ArgumentList '/bg' -WindowStyle Hidden
   [Environment]::Exit(0)
 }
-function SelfUpd {
-  if (([DateTime]::Now - $script:updAt).TotalMinutes -lt 30) { return }; $script:updAt = [DateTime]::Now
+function SelfUpd($force) {
+  if (([DateTime]::Now - $script:updAt).TotalMinutes -lt $(if ($force) { 3 } else { 30 })) { return }; $script:updAt = [DateTime]::Now
   if (($script:job -and $script:job.State -eq 'Running') -or ($script:wjob -and $script:wjob.State -eq 'Running')) { $script:updAt = [DateTime]::Now.AddMinutes(-25); return }
   $base = 'https://raw.githubusercontent.com/ds4eqm-lgtm/contact-unlink/main/'; $html = Join-Path $D 'contact-unlink-pc.html'; $vf = Join-Path $D 'ver.txt'; $bat = Join-Path $D '묶인연락처풀기_PC.bat'
   $j = Invoke-RestMethod -Uri ($base + 'app/version.json?t=' + [DateTime]::Now.Ticks) -TimeoutSec 15
@@ -638,6 +646,7 @@ function SelfUpd {
     if ((Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower() -eq "$($j.pcSha)".ToLower()) { Move-Item -Force $tmp $html; Set-Content -Path $vf -Value $j.pc -Encoding ASCII } else { Remove-Item $tmp -Force } }
   if ($j.batSha -and ((Get-FileHash $bat -Algorithm SHA256).Hash.ToLower() -ne "$($j.batSha)".ToLower())) { $tb = "$bat.new"; Invoke-WebRequest -Uri ($base + 'download/pc/' + [Uri]::EscapeDataString('묶인연락처풀기_PC.bat') + '?t=' + [DateTime]::Now.Ticks) -OutFile $tb -UseBasicParsing -TimeoutSec 60
     if ((Get-FileHash $tb -Algorithm SHA256).Hash.ToLower() -eq "$($j.batSha)".ToLower()) { Move-Item -Force $tb $bat; $ni.ShowBalloonTip(3000, '묶인 연락처 풀기 PC', "PC 도우미를 새 판 Ver$($j.pc)(으)로 바꿉니다 (받기 100% → 설치 중)", 'Info'); Start-Sleep -Seconds 3; SelfRestart } else { Remove-Item $tb -Force } }
+  try { if ($script:myHash -and (Get-FileHash $bat -Algorithm SHA256).Hash.ToLower() -ne $script:myHash) { $ni.ShowBalloonTip(3000, '묶인 연락처 풀기 PC', 'PC 도우미 파일이 새 판으로 바뀌어 있어 새 판으로 다시 켭니다', 'Info'); Start-Sleep -Seconds 2; SelfRestart } } catch { }
 }
 function Reply($ctx, $obj) {
   $b = [Text.Encoding]::UTF8.GetBytes(($obj | ConvertTo-Json -Compress -Depth 4))
@@ -667,7 +676,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.autoOff = (Test-Path $aoff); $o.ver = '0.168'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.autoOff = (Test-Path $aoff); $o.ver = '0.170'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
