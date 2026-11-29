@@ -131,7 +131,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.164';
+const VER = '0.165';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -791,7 +791,7 @@ function pctOf(on, t){ const s = String(t).replace(/<[^>]*>/g, ''); let m = s.ma
 function pctBar(p){ if (p == null) return ''; const f = p >= 100 ? 100 : Math.floor(p * 10) / 10;
   return `<span style="display:inline-flex;align-items:center;gap:8px;flex:none;margin-left:8px"><span style="width:160px;height:14px;background:#e5e7eb;border-radius:7px;overflow:hidden;display:inline-block"><i style="display:block;height:100%;width:${f}%;background:${f >= 100 ? '#22c55e' : '#2563eb'};transition:width .5s"></i></span><b style="flex:none;min-width:52px;text-align:right;color:${f >= 100 ? '#15803d' : '#1d4ed8'}">${f >= 100 ? 100 : f.toFixed(f < 10 ? 1 : 0)}%</b></span>`; }
 const hasBar = t => /height:16px;background:#e5e7eb/.test(String(t));
-function step(id, state, txt, btn){ $('#' + id).innerHTML = `<span class="dot ${state === true ? 'on' : state === null ? 'wait' : ''}"></span><b>${txt}</b>${hasBar(txt) ? '' : pctBar(pctOf(state, txt))}${btn || ''}`; }
+function step(id, state, txt, btn, pct){ $('#' + id).innerHTML = `<span class="dot ${state === true ? 'on' : state === null ? 'wait' : ''}"></span><b>${txt}</b>${hasBar(txt) ? '' : pctBar(pct !== undefined ? pct : pctOf(state, txt))}${btn || ''}`; }
 async function hget(p, post){ const r = await fetch(HELP + p, post ? { method: 'POST', body: post === true ? '' : post } : {}); return r.json(); }
 async function usbTick(){
   try { U = await hget('/usb?t=' + Date.now()); } catch(e) { U = null; }
@@ -828,8 +828,20 @@ async function usbTick(){
     if (ready && auto && !otherU && uSess && !uSess.started && !uSess.stopped && !rRun) cdStart('u4', () => { uSess.started = true; uSess.startAt = Date.now(); usbGo(true); });
     const doneNow = U.last && uSess && uSess.started;
     if (doneNow && U.last.ok && U.phone) { ls('usbPhone', U.phone); if (!otherU) myDevAdd(U.dev); } // Ver0.117: 백업한 모바일 폰 기종을 기억(같은 기종의 새 모바일 폰이 오면 한 번 묻는다)
-    step('u4', doneNow && U.last.ok ? true : ready ? null : false, doneNow ? `④ 백업 끝${U.last.files != null ? ` (${(+U.last.files).toLocaleString()} / ${(+U.last.files).toLocaleString()}개)` : ''}` : ready ? (otherU ? `④ <span style="color:#c62828">대표님 모바일 폰이 아닌 다른 기계입니다 (기기 번호 ${esc(devShort(U.dev))}). 대표님 백업과 섞이지 않게 저절로 백업하지 않습니다</span>` : cdOn('u4') ? `④ 백업을 저절로 시작합니다${cdTxt('u4')}` : uSess && uSess.stopped ? `④ 자동 시작을 멈췄습니다. [시작 (수동)]을 누르면 바로 시작합니다` : `④ 백업을 곧 저절로 시작합니다 (5, 4, 3, 2, 1)`) : '④ 백업 시작 (위 불이 모두 켜지면 5, 4, 3, 2, 1 뒤 저절로)',
-      `<button class="pri" ${ready ? '' : 'disabled'} onclick="cdStop('u4');if(uSess){uSess.started=true;uSess.startAt=Date.now();uSess.stopped=false}usbGo(true)">지금 바로 시작 (수동)</button>${cdOn('u4') ? `<button onclick="cdStop('u4');if(uSess)uSess.stopped=true;usbTick()">■ 멈춤 (자동 시작 안 함)</button>` : ''}`); }
+    // Ver0.165 (대표님 지시): ④ 줄 오른쪽에 늘 진행 막대·%, [지금 바로 시작 (수동)] 바로 왼쪽에 자동 5, 4, 3, 2, 1 표시. 끊겨서 멈춘 것을 "백업 끝"이라고 하지 않는다
+    const lastOk = doneNow && U.last.ok, lastBad = doneNow && !U.last.ok;
+    const u4pct = lastOk ? 100 : lastBad ? (U.total ? Math.min(99, U.done * 100 / U.total) : 0) : 0;
+    const chipS = 'display:inline-flex;align-items:center;gap:6px;flex:none;margin-left:8px;padding:6px 12px;border-radius:10px;font-weight:800;';
+    const chip = !auto ? `<span style="${chipS}background:#f1f5f9;color:#64748b">자동 꺼짐 (위 [모두 자동]을 켜면 저절로)</span>`
+      : otherU ? `<span style="${chipS}background:#fde8e8;color:#b71c1c">자동 안 함 (다른 기계)</span>`
+      : cdOn('u4') ? `<span style="${chipS}background:#dbeafe;color:#1d4ed8;font-size:22px">⏱ ${CD.u4.n} … 자동 시작</span>`
+      : uSess && uSess.stopped ? `<span style="${chipS}background:#fff7d6;color:#7a5a00">⏸ 자동 멈춤</span>`
+      : lastOk ? `<span style="${chipS}background:#ecfdf5;color:#15803d">✔ 이번 연결 백업 끝 · 다시 꽂으면 또 자동</span>`
+      : lastBad ? `<span style="${chipS}background:#fff7d6;color:#7a5a00">⏱ 다시 꽂으면 5, 4, 3, 2, 1 뒤 이어서</span>`
+      : ready ? `<span style="${chipS}background:#dbeafe;color:#1d4ed8">⏱ 곧 자동 시작 (5, 4, 3, 2, 1)</span>`
+      : `<span style="${chipS}background:#ecfdf5;color:#15803d">⏱ 자동 대기: USB를 꽂고 [파일 전송]이면 5, 4, 3, 2, 1 뒤 시작</span>`;
+    step('u4', lastOk ? true : lastBad ? false : ready ? null : false, lastOk ? `④ 백업 끝${U.last.files != null ? ` (${(+U.last.files).toLocaleString()}개)` : ''}` : lastBad ? `④ 백업 멈춤: ${esc(String(U.last.msg || '').split('.')[0])}${U.last.resume ? ' · 다시 꽂으면 이어서 합니다' : ''}` : ready ? (otherU ? `④ <span style="color:#c62828">대표님 모바일 폰이 아닌 다른 기계입니다 (기기 번호 ${esc(devShort(U.dev))}). 대표님 백업과 섞이지 않게 저절로 백업하지 않습니다</span>` : cdOn('u4') ? `④ 백업을 저절로 시작합니다` : uSess && uSess.stopped ? `④ 자동 시작을 멈췄습니다. [지금 바로 시작 (수동)]을 누르면 바로 시작합니다` : `④ 백업을 곧 저절로 시작합니다`) : '④ 백업 시작 (위 불이 모두 켜지면 저절로)',
+      chip + `<button class="pri" ${ready ? '' : 'disabled'} onclick="cdStop('u4');if(uSess){uSess.started=true;uSess.startAt=Date.now();uSess.stopped=false}usbGo(true)">지금 바로 시작 (수동)</button>${cdOn('u4') ? `<button onclick="cdStop('u4');if(uSess)uSess.stopped=true;usbTick()">■ 멈춤 (자동 시작 안 함)</button>` : ''}`, u4pct); }
   // ⑤ 비교 결과 (복사가 끝나면 저절로 비교함), ⑥ 복구하는 방법
   if (U.last && U.last.files != null) { const k = U.last.files + '|' + U.last.match + '|' + U.last.msg; if (ls('sumUk') !== k) { ls('sumUk', k); ls('sumU', JSON.stringify({ ok: !!U.last.ok, files: U.last.files, match: U.last.match, at: Date.now() })); } }
   bothDraw();
