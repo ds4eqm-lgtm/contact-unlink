@@ -92,6 +92,14 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
     보관 폴더 안의 "묶인연락처풀기" 폴더를 모바일 폰 내장 메모리 → Download 안에 다른 이름(예: "PC에서")으로 복사하고, 모바일 폰 앱 [백업·되살리기]의 [📁 PC에서 모바일 폰에 복사해 둔 백업 폴더 불러오기]로 그 폴더를 고릅니다. 불러오기가 끝나면 묻지 않고 바로 연락처에 넣습니다.</details>
 </div>
 
+<div class="card" id="vcfCard">
+  <b>6. VCF 더하기 (모바일 폰의 기존 연락처는 하나도 지우지 않음)</b>
+  <div class="sub">PC에 있는 .vcf(브이시에프, 연락처 묶음 파일)를 아래 칸에 마우스로 끌어다 놓으세요. 모바일 폰 앱이 먼저 살펴 깨진 글자, 이미 있는 똑같은 연락처, 다시 묶일 위험을 보여 줍니다. [더하기]를 누르면 모바일 폰이 손실 없는 백업을 한 뒤 새 연락처만 따로 더합니다. 모바일 폰 앱을 켜 두고 같은 와이파이에 연결해 주세요.</div>
+  <div id="vcfDrop" style="margin:8px 0;padding:26px;border:3px dashed #16a34a;border-radius:14px;text-align:center;font-size:18px;font-weight:800;color:#15803d;cursor:pointer" onclick="$('#vcfFile').click()">📂 여기에 .vcf 파일을 끌어다 놓기 (또는 눌러서 고르기)</div>
+  <input type="file" id="vcfFile" accept=".vcf,text/vcard,text/x-vcard" style="display:none" onchange="vcfSend(this.files[0]);this.value=''">
+  <div class="pbar"><i id="vcfBar"></i></div><div id="vcfMsg" class="sub"></div>
+</div>
+
 <div class="card" id="rCard">
   <b>5. PC → 모바일 폰 되살리기 (USB 선, 스마트 스위치처럼)</b>
   <div class="sub">USB 선을 꽂으면 PC 백업을 모바일 폰으로 보내고, 모바일 폰 앱이 바로 연락처에 넣습니다. <b style="color:#c62828">자동으로 시작하지 않습니다.</b> [PC 백업을 이 모바일 폰에 넣기]를 누르면 4번과 똑같이 ① 연결된 모바일 폰이 맞는지(기기 번호로 지금 쓰는 대표님 모바일 폰인지 알아봄) ② 덮어쓰기 / 지우고 덮어쓰기 ③ 확인 숫자 4자리, 3단계를 확인한 뒤 넣습니다. 지우고 덮어쓰기는 그 모바일 폰에 원래 있던 옛 연락처(모바일 폰·SIM)를 먼저 원본 그대로 백업해 두고 지웁니다 (구글 계정 연락처는 건드리지 않음, 같은 기계면 모바일 폰 앱이 스스로 지우지 않음).</div>
@@ -123,7 +131,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.152';
+const VER = '0.159';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -241,6 +249,58 @@ async function findPhone(){
 }
 function forgetPhone(){ ls('tok', null); ls('addr', null); $('#phName').textContent = '짝을 지웠습니다. 다시 받으면 번호를 한 번 물어봅니다.'; }
 let PH = '';
+/* Ver0.158: PC에서 끌어다 놓은 .vcf 를 모바일 폰으로 보내 살핀 뒤 [더하기] */
+function vEsc(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+let vcfRes = null;
+async function vcfPoll(stage){
+  for (let k = 0; k < 3600; k++) { await new Promise(r => setTimeout(r, 1000));
+    let st = null; try { st = await (await fetch(phone() + '/vcfst?' + auth())).json(); } catch(e){}
+    if (!st) { $('#vcfMsg').textContent = '모바일 폰 대답을 기다리는 중…'; continue; }
+    const m = /(\d+)\s*\/\s*(\d+)/.exec(st.msg || ''); if (m) $('#vcfBar').style.width = (100 * m[1] / Math.max(1, m[2])).toFixed(1) + '%';
+    $('#vcfMsg').textContent = st.msg || '';
+    if (!st.busy && st.stage === stage) return st; }
+  return { err: '모바일 폰이 1시간 동안 끝내지 못했습니다' };
+}
+async function vcfSend(f){
+  if (!f) return;
+  if (!PH) PH = ls('addr') || '';
+  if (!PH || !ls('tok')) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">먼저 2번에서 모바일 폰과 와이파이로 연결해 주세요 (모바일 폰 앱 [백업·되살리기] → [📶 와이파이로 PC와 주고받기]).</b>'; return; }
+  $('#vcfBar').style.width = '5%'; $('#vcfMsg').textContent = f.name + ' 보내는 중…';
+  try {
+    const r = await fetch(phone() + '/vcf?' + auth() + '&n=' + encodeURIComponent(f.name), { method: 'POST', body: f });
+    const j = await r.json(); if (j.err) throw new Error(j.err);
+    const st = await vcfPoll('check'); if (st.err) throw new Error(st.err);
+    vcfShow(st.res);
+  } catch(e) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">' + vEsc(e.message || e) + '</b> (모바일 폰 연락처는 그대로입니다)'; }
+}
+function vcfShow(r){
+  vcfRes = r; $('#vcfBar').style.width = '100%';
+  if (r.bad) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">✖ ' + vEsc(r.bad) + '</b>'; return; }
+  const add = () => document.getElementById('vcfSkip') && !document.getElementById('vcfSkip').checked ? r.read - r.empty : r.willAdd;
+  $('#vcfMsg').innerHTML = `<b>${vEsc(r.file)}</b> 살펴본 결과 (아직 아무것도 넣지 않았습니다)<br>
+    ✔ 파일 안 연락처 ${r.read}개${r.photos ? `, 사진 ${r.photos}개` : ''}${r.empty ? `, 빈 카드 ${r.empty}개는 넣지 않음` : ''}<br>
+    ${r.broken ? `⚠ 글자가 깨진 것 ${r.broken}개: ${vEsc((r.brokenNames||[]).join(', '))}` : '✔ 깨진 글자 없음'}<br>
+    ✔ 모바일 폰에 이미 있는 똑같은 연락처 ${r.same}개<br>
+    ${r.risk ? `⚠ 이름·번호가 기존과 겹치는 것 ${r.risk}개: ${vEsc((r.riskNames||[]).join(', '))} → 다시 묶이지 않게 따로 넣습니다` : '✔ 기존과 겹치는 것 없음'}<br>
+    <label><input type="checkbox" id="vcfSkip" checked onchange="vcfSum()"> 이미 있는 똑같은 것은 건너뛰기 (권장)</label>
+    <div id="vcfSumT" style="font-size:18px;font-weight:800;margin:6px 0"></div>
+    <div class="row"><button class="pri" onclick="vcfGo()">➕ 모바일 폰에 더하기 (먼저 백업)</button><button onclick="vcfRes=null;$('#vcfMsg').textContent='취소했습니다. 아무것도 넣지 않았습니다.'">취소</button></div>`;
+  window.vcfSum = () => { $('#vcfSumT').textContent = `기존 ${r.existing.toLocaleString()} + 새 ${add().toLocaleString()} = 합계 ${(r.existing + add()).toLocaleString()} (예상)`; }; vcfSum();
+}
+async function vcfGo(){
+  if (!vcfRes) return; const skip = $('#vcfSkip').checked ? 1 : 0; vcfRes = null;
+  $('#vcfBar').style.width = '0%'; $('#vcfMsg').textContent = '모바일 폰이 백업하고 더하는 중…';
+  try {
+    const j = await (await fetch(phone() + '/vcfgo?' + auth() + '&s=' + skip)).json(); if (j.err) throw new Error(j.err);
+    const st = await vcfPoll('add'); if (st.err) throw new Error(st.err); const r = st.res;
+    $('#vcfBar').style.width = '100%';
+    $('#vcfMsg').innerHTML = `<b style="font-size:19px;color:#15803d">✔ 기존 ${r.before.toLocaleString()} + 새 ${r.added.toLocaleString()} = 합계 ${r.after.toLocaleString()}</b><br>기존 연락처는 하나도 지우거나 바꾸지 않았습니다. 넣기 전에 모바일 폰에 손실 없는 백업을 해 두었습니다.${r.skipped ? ` 이미 있던 똑같은 것 ${r.skipped}개는 건너뛰었습니다.` : ''} 되돌리려면 모바일 폰 앱 [백업·되살리기]의 [↶ 더한 것 되돌리기]를 누르세요.`;
+  } catch(e) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">' + vEsc(e.message || e) + '</b> (기존 연락처는 그대로입니다)'; }
+}
+(() => { const d = document.getElementById('vcfDrop'); if (!d) return;
+  ['dragenter', 'dragover'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.style.background = '#dcfce7'; }));
+  ['dragleave', 'drop'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.style.background = ''; }));
+  d.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) vcfSend(f); }); })();
 function phone(){ return 'http://' + PH; }
 async function connect(){
   const f = await findPhone();
