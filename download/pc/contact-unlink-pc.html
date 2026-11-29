@@ -132,7 +132,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.171';
+const VER = '0.173';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -364,7 +364,7 @@ async function pack(list, onFile){
 // Ver0.72: 와이파이 받기 단계: ① 모바일 폰 찾기 ② 받는 중 % ③ 받기 완료 ④ 모바일 폰과 비교 ⑤ 비교 결과
 const W = { s: 0, pct: 0, txt: {} };
 function wStep(n, state, txt){ W.txt[n] = [state, txt]; tellPhone(); const e = $('#wSteps'); if (!e) return;
-  const names = { 1: '① 모바일 폰 찾기', 2: '② 받기', 3: '③ 받기 완료', 4: '④ 모바일 폰과 비교', 5: '⑤ 비교 결과' };
+  const names = { 1: '① 모바일 폰 찾기', 2: '② 받기', 3: '③ 받기 완료 0%', 4: '④ 모바일 폰과 비교 0%', 5: '⑤ 비교 결과 (짝 맞음은 비교가 끝나면 나옵니다)' };
   e.innerHTML = [1,2,3,4,5].map(k => { const v = W.txt[k] || [null, names[k]]; return `<div class="st"><span class="dot ${v[0] === true ? 'on' : v[0] === null ? 'wait' : ''}"></span><b>${v[1]}</b>${pctBar(pctOf(v[0], v[1]))}</div>`; }).join(''); }
 // Ver0.77: 번호(짝 맺기)가 활성화됐는지, 모바일 폰과 지금 연결됐는지 불로 보여 준다(5초마다)
 // Ver0.112: 어느 와이파이에 붙었는지, 세기는 얼마인지, 주변에서 가장 센 것은 무엇인지 ② 오른쪽에 보여 준다 (30초마다 새로)
@@ -420,6 +420,7 @@ async function wifiGet(){
     let done = 0, got = 0, bad = []; const total = need.length, t0 = Date.now(); const byP = new Map(need.map(f => [f.p, f]));
     prog(0, total, `전체 ${list.length}개 중 이미 PC에 있는 것 ${have}개, 새로 받을 것 ${total}개 (${mb(bytes)})`);
     wStep(2, null, `② 받는 중 0% (새로 받을 것 ${total}개, ${mb(bytes)})`);
+    wStep(3, total ? null : true, total ? `③ 받기 완료까지 0% (0 / ${total}개)` : `③ 받기 완료 100% (새로 받을 것 없음, 모두 PC에 있음)`); // Ver0.172 (대표님 지시): ③에도 % 막대
     // 200개 또는 20MB씩 묶어서, 두 줄로 나란히 받는다
     const batches = []; let cur = [], cb = 0;
     for (const f of need) { cur.push(f); cb += f.size; if (cur.length >= 200 || cb > 20e6) { batches.push(cur); cur = []; cb = 0; } }
@@ -440,6 +441,7 @@ async function wifiGet(){
             } catch(e) { bad.push(f.p + ': ' + e.message); }
             done++; const sec = (Date.now() - t0) / 1000;
             const spd = got / Math.max(sec, 0.1), eta = spd > 0 ? Math.max(0, (bytes - got) / spd) : 0;
+            W.txt[3] = [null, `③ 받기 완료까지 ${bytes ? Math.floor(got * 1000 / bytes) / 10 : 100}% (${mb(got)} / ${mb(bytes)})`];
             wStep(2, null, `② 받는 중 ${total ? Math.floor(done * 100 / total) : 100}% (${done} / ${total}개)`);
             prog(done, total, `받는 중 ${done} / ${total} (${mb(got)} / ${mb(bytes)}, 초당 ${mb(spd)}, 남은 시간 약 ${eta >= 90 ? Math.ceil(eta / 60) + '분' : Math.ceil(eta) + '초'})${bad.length ? ' · 문제 ' + bad.length + '개' : ''}`);
           });
@@ -448,14 +450,16 @@ async function wifiGet(){
     };
     await Promise.all([work(), work()]); saveBad();
     if (!stop) {
-      wStep(2, true, `② 받기 끝 (${done} / ${total}개)`); wStep(3, bad.length ? false : true, bad.length ? `③ 받기 완료, 문제 ${bad.length}개` : `③ 받기 완료: 새로 ${total}개 (${mb(bytes)})`);
+      wStep(2, true, `② 받기 끝 (${done} / ${total}개)`); wStep(3, bad.length ? false : true, bad.length ? `③ 받기 ${total ? Math.floor(Math.max(0, total - bad.length) * 100 / total) : 0}% 완료, 문제 ${bad.length}개 (다시 누르면 문제인 것만 다시 받습니다)` : `③ 받기 완료 100%: 새로 ${total}개 (${mb(bytes)})`);
       // ④ 모바일 폰 목록의 파일이 PC에 모두 있는지(이름·크기, 사진은 이름의 지문값) 하나하나 짝을 맞춘다
       wStep(4, null, '④ 모바일 폰과 비교하는 중 0%'); let pair = 0, ci = 0; const t4 = Date.now(); let l4 = 0;
       for (const f of list) { try { const x = await fileOf(f.p); if (x.size === f.size && !badSet.has(f.p)) pair++; } catch(e){} if (++ci % 50 === 0 && Date.now() - l4 > 400) { l4 = Date.now(); const pc = ci * 100 / list.length; wStep(4, null, `④ 모바일 폰과 비교하는 중 ${Math.floor(pc)}% (${ci} / ${list.length}개)<br><span class="sub">${tTxt(t4, pc)}</span>`); } }
       wStep(4, true, `④ 비교 끝 100%: 모바일 폰 ${list.length}개 ↔ PC (걸린 시간 ${hm((Date.now() - t4) / 1000)})`);
       const perfect = pair === list.length && !bad.length;
       if (!otherRun) ls('sumW', JSON.stringify({ ok: perfect, files: list.length, match: pair, at: Date.now() })); bothDraw();
-      wStep(5, perfect, perfect ? `⑤ 완벽합니다. PC와 모바일 폰이 똑같습니다 (짝 맞음 ${pair} / ${list.length})` : `⑤ 다른 것이 있습니다: 짝 맞음 ${pair} / ${list.length}. 다시 누르면 다른 것만 다시 받습니다`);
+      // Ver0.173 (대표님 지시): ⑤에 결과값(짝 맞음 = 매치드 페어, Matched Pair: 모바일 폰 파일과 PC 파일이 이름·크기·지문값까지 같은 짝)을 막대와 함께
+      const pp = list.length ? Math.floor(pair * 1000 / list.length) / 10 : 100, dEg = list.filter(f => badSet.has(f.p)).slice(0, 3).map(f => f.p.split('/').pop());
+      wStep(5, perfect, perfect ? `⑤ 비교 결과 ${pp}%: 완벽합니다. 짝 맞음(매치드 페어) ${pair.toLocaleString()} / ${list.length.toLocaleString()}개, 다른 것 0개` : `⑤ 비교 결과 ${pp}%: 짝 맞음(매치드 페어) ${pair.toLocaleString()} / ${list.length.toLocaleString()}개, 다른 것 ${(list.length - pair).toLocaleString()}개${dEg.length ? ` (예: ${esc(dEg.join(', '))})` : ''}, 받다 문제 ${bad.length}개. 다시 누르면 다른 것만 다시 받습니다`);
     } else wStep(2, false, `② 멈춤 (${done} / ${total}개까지 받음, 다시 누르면 이어서)`);
     if (stop) prog(done, total, `멈췄습니다. ${done}개까지 받았습니다. 다시 누르면 남은 것만 이어서 받습니다.`);
     else $('#pMsg').innerHTML = bad.length ? `<span class="bad">✖ ${bad.length}건 문제가 있었습니다. 다시 누르면 못 받은 것만 다시 받습니다.</span><br>${bad.slice(0,20).map(esc).join('<br>')}`
@@ -821,7 +825,7 @@ function pctOf(on, t){ const s = String(t).replace(/<[^>]*>/g, ''); let m = s.ma
   m = s.match(/(\d[\d,]*)\s*\/\s*(\d[\d,]*)\s*개/); if (m) { const a = +m[1].replace(/,/g, ''), b = +m[2].replace(/,/g, ''); if (b) return Math.min(100, a * 100 / b); }
   return on === true && /끝|완료|완벽/.test(s) ? 100 : null; }
 function pctBar(p){ if (p == null) return ''; const f = p >= 100 ? 100 : Math.floor(p * 10) / 10;
-  return `<span style="display:inline-flex;align-items:center;gap:8px;flex:none;margin-left:8px"><span style="width:160px;height:14px;background:#e5e7eb;border-radius:7px;overflow:hidden;display:inline-block"><i style="display:block;height:100%;width:${f}%;background:${f >= 100 ? '#22c55e' : '#2563eb'};transition:width .5s"></i></span><b style="flex:none;min-width:52px;text-align:right;color:${f >= 100 ? '#15803d' : '#1d4ed8'}">${f >= 100 ? 100 : f.toFixed(f < 10 ? 1 : 0)}%</b></span>`; }
+  return `<span style="display:inline-flex;align-items:center;gap:8px;flex:none;margin-left:8px"><span style="width:160px;height:14px;background:#e5e7eb;border-radius:7px;overflow:hidden;display:inline-block"><i style="display:block;height:100%;width:${f}%;background:${f >= 100 ? '#22c55e' : '#2563eb'};transition:width .5s"></i></span><b style="flex:none;min-width:52px;text-align:right;color:${f >= 100 ? '#15803d' : '#1d4ed8'}">${f >= 100 ? 100 : f.toFixed(f < 10 || f > 99 ? 1 : 0)}%</b></span>`; }
 const hasBar = t => /height:16px;background:#e5e7eb/.test(String(t));
 function step(id, state, txt, btn, pct){ $('#' + id).innerHTML = `<span class="dot ${state === true ? 'on' : state === null ? 'wait' : ''}"></span><b>${txt}</b>${hasBar(txt) ? '' : pctBar(pct !== undefined ? pct : pctOf(state, txt))}${btn || ''}`; }
 async function hget(p, post){ const r = await fetch(HELP + p, post ? { method: 'POST', body: post === true ? '' : post } : {}); return r.json(); }
@@ -880,7 +884,7 @@ async function usbTick(){
   // ⑤ 비교 결과 (복사가 끝나면 저절로 비교함), ⑥ 복구하는 방법
   if (U.last && U.last.files != null) { const k = U.last.files + '|' + U.last.match + '|' + U.last.msg; if (ls('sumUk') !== k) { ls('sumUk', k); ls('sumU', JSON.stringify({ ok: !!U.last.ok, files: U.last.files, match: U.last.match, at: Date.now() })); } }
   bothDraw();
-  step('u5', U.last ? !!U.last.ok : null, U.last ? '⑤ 비교 결과: ' + esc(U.last.msg) : U.busy ? '⑤ 복사가 끝나면 저절로 모바일 폰과 PC를 하나하나 비교합니다 (개수·크기·사진 지문값, 사진 열화·자료 줄어듦 없음 확인)' : '⑤ 비교 결과');
+  step('u5', U.last ? !!U.last.ok : null, U.last ? '⑤ 비교 결과' + (U.last.files ? ` ${Math.floor((U.last.match || 0) * 1000 / U.last.files) / 10}% · 짝 맞음(매치드 페어) ${(+U.last.match || 0).toLocaleString()} / ${(+U.last.files).toLocaleString()}개` : '') + ': ' + esc(U.last.msg) : U.busy ? '⑤ 복사가 끝나면 저절로 모바일 폰과 PC를 하나하나 비교합니다 (개수·크기·사진 지문값, 사진 열화·자료 줄어듦 없음 확인)' : '⑤ 비교 결과');
   step('u6', U.last && U.last.ok ? true : null, U.last && U.last.ok ? '⑥ 복구하려면: 아래 5번(USB) 또는 4번(와이파이)이 저절로 해 줍니다' : '⑥ 복구 방법 (백업이 끝나면 안내합니다)');
   try { rTick(); } catch(e){}
   usbTell();
