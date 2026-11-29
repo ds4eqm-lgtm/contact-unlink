@@ -132,7 +132,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.173';
+const VER = '0.174';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -187,7 +187,7 @@ async function openRoot(){
   const nm = await markRoot();
   openSay('보관 폴더 "' + root.name + '"을(를) 찾아 탐색기로 여는 중입니다…');
   try {
-    const r = await hget('/open?m=' + encodeURIComponent(nm) + '&n=' + encodeURIComponent(root.name), true);
+    const r = await hget('/open?m=' + encodeURIComponent(nm) + '&n=' + encodeURIComponent(root.name) + (pathOf() ? '&p=' + encodeURIComponent(pathOf()) : ''), true); // Ver0.174: 알고 있는 전체 경로로 바로 연다(네트워크 드라이브 Z: 등도 찾지 않고)
     if (r.ok) { rootPath = r.path; $('#rootPathTxt').textContent = r.path; $('#cpPath').disabled = false; openSay('탐색기에서 열었습니다: ' + r.path + ' (탐색기 창이 이 창 뒤에 열렸을 수 있습니다. 작업 표시줄을 확인해 주세요)'); setTimeout(() => openSay(''), 15000); return; }
     if (r.why !== 'notfound') { openSay('PC 도우미가 예전 판이라 폴더 열기를 모릅니다. 이 창을 닫고 바탕화면의 [묶인 연락처 풀기 PC] 아이콘으로 다시 켜 주세요. 새 도우미로 바뀌어 바로 열립니다.'); return; }
     openSay('보관 폴더 "' + root.name + '"을(를) PC에서 찾지 못했습니다. [보관 폴더 고르기]로 다시 한 번 골라 주시면 다음부터는 바로 열립니다.');
@@ -890,7 +890,7 @@ async function usbTick(){
   usbTell();
   if (U.busy || U.last) { $('#uBar').style.width = (U.total ? U.done * 100 / U.total : 0).toFixed(1) + '%'; $('#uMsg').innerHTML = U.busy ? esc(U.msg) : U.last ? `<span class="${U.last.ok ? 'ok' : 'bad'}">${U.last.ok ? '✔' : '✖'} ${esc(U.last.msg)}</span>` : ''; }
 }
-async function usbOpen(){ try { await hget('/open?u=1', true); } catch(e){} }
+async function usbOpen(){ const m = $('#uMsg'); try { const r = await hget('/open?u=1', true); if (m) m.textContent = r && r.ok ? '탐색기에서 열었습니다: ' + r.path + ' (창이 뒤에 열렸으면 작업 표시줄을 봐 주세요)' : 'USB 보관 위치를 찾지 못했습니다. [바꾸기]로 다시 골라 주세요.'; } catch(e) { if (m) m.textContent = 'PC 도우미가 꺼져 있어 열 수 없습니다. 바탕화면의 [묶인 연락처 풀기 PC] 아이콘을 눌러 주세요.'; } }
 async function usbPick(){ try { const r = await hget('/pick', true); if (r.target) uKeep = true; } catch(e){} usbTick(); }
 /* Ver0.168 (대표님 지시): [지금 바로 시작 (수동)]을 누르면 이번 백업 파일에 붙일 이름(이슈 메모)을 먼저 적는다. 이슈는 그때그때 적어야 나중에 수많은 파일 중 날짜·시간을 기억해 고치다 틀리지 않는다 */
 const LABEL_ASK = '이번 백업 파일에 붙일 이름(이슈 메모)을 적어 주세요.\n예: 김사장 번호 바뀜\n\n비워 두고 [확인]을 누르면 이름 없이 그대로 둡니다. PC에 받은 백업 파일(.json·_글자만.vcf·_확인결과.txt) 이름만 "원래이름_적은이름"으로 바뀌고, 모바일 폰 파일과 연락처는 그대로입니다.';

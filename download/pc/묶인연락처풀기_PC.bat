@@ -148,6 +148,7 @@ $copy = {
   try { if (Test-Path -LiteralPath $nf) { $prev = [int]([IO.File]::ReadAllText($nf).Trim()) } } catch { }
   $S = @{ seen = 0; skip = 0; n = 0; bad = 0; miss = 0; bytes = 0; t0 = [DateTime]::Now; stop = $false; at = [DateTime]::MinValue; files = (New-Object System.Collections.ArrayList); resumed = $done.Count; ph = 'walk'; d = 0; tot = 0; yieldSec = 0; cpu = @{}; cpuAt = [DateTime]::MinValue }
   $mw = $null
+  $S.why = New-Object System.Collections.ArrayList; $S.rootN = -1
   # ---------- Ver0.166: 양보 (다른 USB 복사가 돌고 있으면 쉬기) ----------
   function Other {
     try { if ([CU.W]::FindWindow('OperationStatusWindow', $null) -ne [IntPtr]::Zero) { return '윈도우 파일 복사 창(사진·동영상 복사)' } } catch { }
@@ -181,7 +182,7 @@ $copy = {
       return
     }
     $tot = [math]::Max($prev, $S.seen)
-    St @{ busy = $true; phase = 'walk'; done = $S.seen; total = $tot; resumed = $S.resumed; msg = "모바일 폰 파일 $($S.seen) / $tot개 확인 · 지난번에 끝내서 건너뜀 $($S.skip)개 · 새로 복사 $($S.n)개 ($([math]::Round($S.bytes/1MB,1))MB, 초당 $([math]::Round($S.bytes/1MB/[math]::Max($sec,0.1),1))MB)" + $(if ($S.bad) { " · 문제 $($S.bad)개" } else { '' }) }
+    St @{ busy = $true; phase = 'walk'; done = $S.seen; total = $tot; resumed = $S.resumed; msg = "모바일 폰 파일 $($S.seen) / ${tot}개 확인 · 지난번에 끝내서 건너뜀 $($S.skip)개 · 새로 복사 $($S.n)개 ($([math]::Round($S.bytes/1MB,1))MB, 초당 $([math]::Round($S.bytes/1MB/[math]::Max($sec,0.1),1))MB)" + $(if ($S.bad) { " · 문제 $($S.bad)개" } else { '' }) }
   }
   # 복사가 끝날 때까지 기다린다: 크기가 맞으면 끝, 60초 동안 한 바이트도 늘지 않으면 실패 (큰 파일도 자라는 동안은 기다림)
   function WaitSize($p, $size) {
@@ -190,6 +191,7 @@ $copy = {
       $len = -1; try { if (Test-Path -LiteralPath $p) { $len = (Get-Item -LiteralPath $p).Length } } catch { }
       if ($size -gt 0 -and $len -eq $size) { return $true }
       if ($size -le 0 -and $len -ge 0 -and $still -ge 10) { return $true }
+      if ($size -gt 0 -and $len -gt 0 -and $still -ge 75) { return $true }   # Ver0.174: 모바일 폰이 알려 준 크기가 틀려 15초 동안 더 늘지 않으면, 받은 그대로 두고 지문값으로 판단한다(예전: 60초 기다린 뒤 실패)
       if ($len -ne $last) { $last = $len; $still = 0 } else { $still++ }
       if (([DateTime]::Now - $S.at).TotalSeconds -ge 5) { Prog $true } }
     return $false
@@ -217,12 +219,15 @@ $copy = {
     $S.n++; Prog $false
   }
   function Walk($f, $rel) {
-    foreach ($it in $f.Items()) {
+    # Ver0.174: 파일 먼저, 폴더는 나중에. 사진원본처럼 큰 폴더를 USB가 못 읽어도(시간 초과) 맨 위 백업 파일은 받는다
+    $all = @($f.Items()); $its = @($all | Where-Object { -not $_.IsFolder }) + @($all | Where-Object { $_.IsFolder })
+    if ($rel -eq '') { $S.rootN = $all.Count }
+    foreach ($it in $its) {
       if ($S.stop) { return }
       if (Test-Path -LiteralPath (Join-Path $T '.stop')) { $S.stop = $true; return }
-      if ($it.IsFolder) { Walk $it.GetFolder (JP $rel $it.Name) }
+      if ($it.IsFolder) { try { Walk $it.GetFolder (JP $rel $it.Name) } catch { if (-not (FindAgain)) { throw }; BadWhy (JP $rel $it.Name) "USB로 이 폴더 안을 읽지 못함 (파일이 많아 시간이 넘었을 수 있음): $_" } }
       elseif ($rel -eq '' -and ((FN $it) -like '_파일목록*' -or (FN $it) -like '_사진묶음*')) { }   # 빠른 백업용 안내 파일은 백업이 아니라 받지 않는다
-      else { try { One $it $rel } catch { $S.bad++ } }   # 파일 하나가 잠깐 대답하지 않아도 전체를 멈추지 않는다
+      else { try { One $it $rel } catch { $S.bad++; BadWhy (JP $rel (FN $it)) "받기 실패: $_" } }   # 파일 하나가 잠깐 대답하지 않아도 전체를 멈추지 않는다
     }
   }
   # ---------- Ver0.166: 빠른 길 = 모바일 폰 앱이 만들어 둔 _파일목록.txt 한 개만 받아 견주고, 없는 것만 받는다 ----------
@@ -249,18 +254,20 @@ $copy = {
     if ($S.hs.ContainsKey($k)) { return $S.hs[$k] }
     $h = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLower(); $S.hs[$k] = $h; $S.hsNew = $true; return $h
   }
+  # Ver0.174: 무엇이 왜 "다른 것"인지 남긴다 (화면에 예 3개, 보관 폴더 .오류기록.txt 에 모두)
+  function BadWhy($nm, $why) { [void]$S.why.Add("$nm : $why"); try { Add-Content -LiteralPath (Join-Path $dst '.오류기록.txt') -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + "`t" + $nm + "`t" + $why) -Encoding UTF8 } catch { } }
   function Fast {
     $S.fast = $true; $S.ph = 'list'; $S.d = 0; $S.tot = 1; Prog $true
     New-Item -ItemType Directory -Force -Path $tmpD | Out-Null
     # 맨 위 폴더(백업 파일 몇 개와 사진원본 폴더뿐이라 빠름)를 한 번 읽어, 가장 최근 _파일목록·_사진묶음을 고른다 (앱을 다시 깔면 "_파일목록 (1).txt"가 될 수 있음)
     $rootIt = $null; for ($k = 0; $k -lt 3 -and $null -eq $rootIt; $k++) { try { $rootIt = @($r.cu.GetFolder.Items()) } catch { Start-Sleep -Seconds 2 } }
-    if ($null -eq $rootIt) { return $false }
+    if ($null -eq $rootIt) { BadWhy '빠른 백업' 'USB로 모바일 폰 백업 폴더 맨 위를 읽지 못함'; return $false }
     $S.rootIt = $rootIt; $S.rootBy = @{}; foreach ($x in $rootIt) { if (-not $x.IsFolder) { $S.rootBy[(FN $x)] = $x } }
     $li = @($rootIt | Where-Object { -not $_.IsFolder -and (FN $_) -match '^_파일목록( \(\d+\))?\.txt$' } | Sort-Object { $_.ModifyDate } -Descending)
     $S.packIt = @($rootIt | Where-Object { -not $_.IsFolder -and (FN $_) -match '^_사진묶음( \(\d+\))?\.zip$' } | Sort-Object { $_.ModifyDate } -Descending) | Select-Object -First 1
-    if (-not $li.Count) { return $false }
+    if (-not $li.Count) { BadWhy '빠른 백업' "모바일 폰 앱이 만든 _파일목록.txt 가 USB에 보이지 않음 (맨 위 파일 $($rootIt.Count)개). 예전 방식으로 하나씩 받습니다"; $S.whyInfo = 1; return $false }
     $lp = GetIt $li[0] $tmpD 0
-    if (-not $lp) { return $false }
+    if (-not $lp) { BadWhy '빠른 백업' '_파일목록.txt 를 USB로 받지 못함'; return $false }
     $ln = [IO.File]::ReadAllLines($lp, [Text.Encoding]::UTF8)
     if ($ln.Count -lt 1 -or -not $ln[0].StartsWith('#')) { return $false }
     $man = New-Object System.Collections.ArrayList
@@ -297,7 +304,7 @@ $copy = {
     }
     # ① 새 사진은 _사진묶음.zip 한 파일로 한 번에 (작은 파일을 하나씩 받는 것보다 훨씬 빠르고, USB로 안 보이는 숨은 사진도 들어 있음)
     $phN = @($need | Where-Object { $_.p.StartsWith('사진원본/') }).Count
-    if ($phN -gt 0 -and -not $S.stop) {
+    if ($need.Count -gt 0 -and -not $S.stop) {   # Ver0.174: 묶음에는 최근 백업 파일도 들어 있다
       $zp = $null; if ($S.packIt) { $zp = GetIt $S.packIt $tmpD 0 }
       if ($zp) { try {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -318,14 +325,14 @@ $copy = {
       if ($isP) {   # 숨은 사진이 30개 넘게 안 보이면 나머지 사진은 USB로 하나씩 찾지 않는다(헛걸음으로 시간 쓰지 않게)
         if ($phF -and $S.miss -lt 30) { $it0 = $null; try { $it0 = $phF.ParseName($nm) } catch { }; if ($it0) { try { $got = GetIt $it0 (Join-Path $tmpD 'one') $e.size } catch { } } } }
       elseif ($S.rootBy.ContainsKey($nm)) { try { $got = GetIt $S.rootBy[$nm] (Join-Path $tmpD 'one') $e.size } catch { } }
-      if ($got) { if (Place $e $got) { $left.Remove($e.p) } else { $S.bad++ } }
+      if ($got) { $gl = (Get-Item -LiteralPath $got).Length; if (Place $e $got) { $left.Remove($e.p) } else { $S.bad++; BadWhy $nm "받은 크기 $gl / 목록 크기 $($e.size) 바이트, 지문값 다름 (모바일 폰이 USB에 예전 크기를 알려 준 것으로 보임)" } }
       elseif ($isP) { $S.miss++ }   # USB로는 안 보이는 숨은 사진: 다음 사진 묶음이나 와이파이로 받는다
-      else { if (-not (FindAgain)) { throw '끊김' }; $S.bad++ }
+      else { if (-not (FindAgain)) { throw '끊김' }; $S.bad++; BadWhy $nm $(if ($S.rootBy.ContainsKey($nm)) { 'USB로 받다가 실패' } else { 'USB에서 이 이름의 파일이 보이지 않음' }) }
       $S.d++; Prog $false
     }
     # ③ 목록을 만든 뒤에 새로 생긴 백업 파일(맨 위 폴더만, 몇 개뿐이라 빠름)
     if (-not $S.stop) { $inMan = @{}; foreach ($e in $man) { $inMan[$e.p] = 1 }
-      try { foreach ($it in $S.rootIt) { if ($it.IsFolder) { continue }; $fn0 = FN $it; if ($inMan.ContainsKey($fn0) -or $fn0 -like '_파일목록*' -or $fn0 -like '_사진묶음*') { continue }; try { One $it '' } catch { $S.bad++ } } } catch { } }
+      try { foreach ($it in $S.rootIt) { if ($it.IsFolder) { continue }; $fn0 = FN $it; if ($inMan.ContainsKey($fn0) -or $fn0 -like '_파일목록*' -or $fn0 -like '_사진묶음*') { continue }; try { One $it '' } catch { $S.bad++; BadWhy $fn0 "목록 뒤에 새로 생긴 파일 받기 실패: $_" } } } catch { } }
     if ($S.hsNew) { try { $sb = New-Object Text.StringBuilder; foreach ($k in $S.hs.Keys) { [void]$sb.Append($k).Append("`t").Append($S.hs[$k]).Append("`n") }; [IO.File]::WriteAllText($hf, $sb.ToString(), (New-Object Text.UTF8Encoding($false))) } catch { } }
     Remove-Item -LiteralPath $lp -Force -ErrorAction SilentlyContinue
     $S.man = $man; $S.left = $left.Count
@@ -359,13 +366,16 @@ $copy = {
     $cnt = $S.man.Count; $match = $cnt - $S.left; $bad = $S.bad
     try { [IO.File]::WriteAllText($nf, "$cnt") } catch { }
     $perfect = ($bad -eq 0) -and ($S.left -eq 0)
-    $msg = $(if ($perfect) { "완벽합니다. PC와 모바일 폰이 똑같습니다 (빠른 백업: 파일 $cnt개 모두 같음, 바뀐 것만 새로 받음 $($S.n)개, $secAll초$yTxt, 모두 지문값 확인)" }
-      elseif ($bad -eq 0) { "백업했습니다 (빠른 백업: 파일 $cnt개 중 $match개 같음, 새로 받음 $($S.n)개, $secAll초$yTxt). USB로는 안 보이는 숨은 사진 $($S.left)개는 다음 USB 연결이나 와이파이 백업 때 받습니다" }
-      else { "다른 것이 있습니다: 파일 $cnt개 중 PC와 똑같은 것 $match개, 복사하다 실패한 것 $bad개 (보통 백업하는 사이 모바일 폰에서 바뀐 파일). 다시 꽂거나 [지금 바로 시작]을 누르면 다른 것만 다시 받습니다" })
+    $msg = $(if ($perfect) { "완벽합니다. PC와 모바일 폰이 똑같습니다 (빠른 백업: 파일 ${cnt}개 모두 같음, 바뀐 것만 새로 받음 $($S.n)개, ${secAll}초$yTxt, 모두 지문값 확인)" }
+      elseif ($bad -eq 0) { "백업했습니다 (빠른 백업: 파일 ${cnt}개 중 ${match}개 같음, 새로 받음 $($S.n)개, ${secAll}초$yTxt). USB로는 안 보이는 숨은 사진 $($S.left)개는 다음 USB 연결이나 와이파이 백업 때 받습니다" }
+      else { "다른 것이 있습니다: 파일 ${cnt}개 중 PC와 똑같은 것 ${match}개, 받지 못한 것 ${bad}개$(if ($S.why.Count) { ' [' + (($S.why | Select-Object -First 3) -join ' / ') + ']' }). 자세한 것은 보관 폴더의 .오류기록.txt. 다시 꽂거나 [지금 바로 시작]을 누르면 다른 것만 다시 받습니다" })
     St @{ busy = $false; done = $S.n; total = $S.n; last = @{ ok = ($bad -eq 0); fast = $true; msg = $msg; files = $cnt; match = $match; copied = $S.n; miss = $S.left; sec = $secAll; yieldSec = [int]$S.yieldSec } }
     return
   }
   $list = $S.files
+  if ($list.Count -eq 0) {   # Ver0.174: 하나도 못 읽었는데 "다른 것이 있습니다"라고 하지 않는다. 무엇 때문인지 그대로 보여 준다
+    St @{ busy = $false; last = @{ ok = $false; resume = $true; retry = $true; at = (Get-Date).ToString('HH:mm'); msg = "모바일 폰 백업 폴더 안의 파일을 USB로 하나도 읽지 못했습니다 (맨 위에 보인 것 $($S.rootN)개). 모바일 폰 화면 잠금을 풀고, 알림에서 [파일 전송]인지 본 뒤 [▶ 바로 시작]을 눌러 주세요. 까닭: $(if ($S.why.Count) { ($S.why | Select-Object -First 3) -join ' / ' } else { '알 수 없음' })" } }; return
+  }
   try { [IO.File]::WriteAllText($nf, "$($list.Count)") } catch { }
   # Ver0.71: 끝나면 모바일 폰 파일 목록과 PC 파일을 하나하나 비교한다(있는지, 크기가 같은지)
   St @{ busy = $true; phase = 'compare'; done = 0; total = $list.Count; msg = '모바일 폰과 PC를 비교하는 중…' }
@@ -375,7 +385,7 @@ $copy = {
     if ((Test-Path -LiteralPath $p) -and ($x.size -le 0 -or (Get-Item -LiteralPath $p).Length -eq $x.size)) { $match++ } elseif ($diffEg.Count -lt 3) { [void]$diffEg.Add($x.name) }; $ci++; if ($ci % 500 -eq 0) { St @{ busy = $true; phase = 'compare'; done = $ci; total = $list.Count; msg = "모바일 폰과 PC를 비교하는 중: $ci / $($list.Count)개" } } }
   $bad = $S.bad; $n = $S.n
   $perfect = ($bad -eq 0) -and ($match -eq $list.Count)
-  $msg = $(if ($perfect) { "완벽합니다. PC와 모바일 폰이 똑같습니다 (파일 $($list.Count)개 모두 같음, 새로 복사 $n개, 지난번에 끝내서 건너뜀 $($S.skip)개, 사진은 지문값까지 확인$yTxt)" } else { "다른 것이 있습니다: 모바일 폰 파일 $($list.Count)개 중 PC와 똑같은 것 $match개, 아직 다른 것 $($list.Count - $match)개$(if ($diffEg.Count) { ' (예: ' + ($diffEg -join ', ') + ')' }), 복사하다 실패한 것 $bad개. 보통 백업하는 사이 모바일 폰에서 새로 생기거나 바뀐 파일입니다. 다시 꽂거나 [지금 바로 시작]을 누르면 다른 것만 다시 받습니다" })
+  $msg = $(if ($perfect) { "완벽합니다. PC와 모바일 폰이 똑같습니다 (파일 $($list.Count)개 모두 같음, 새로 복사 ${n}개, 지난번에 끝내서 건너뜀 $($S.skip)개, 사진은 지문값까지 확인$yTxt)" } else { "다른 것이 있습니다: 모바일 폰 파일 $($list.Count)개 중 PC와 똑같은 것 ${match}개, 아직 다른 것 $($list.Count - $match)개$(if ($diffEg.Count) { ' (예: ' + ($diffEg -join ', ') + ')' }), 복사하다 실패한 것 ${bad}개$(if ($S.why.Count) { ' [' + (($S.why | Select-Object -Last 3) -join ' / ') + ']' }). 보통 백업하는 사이 모바일 폰에서 새로 생기거나 바뀐 파일입니다. 다시 꽂거나 [지금 바로 시작]을 누르면 다른 것만 다시 받습니다" })
   St @{ busy = $false; done = $n; total = $n; last = @{ ok = $perfect; msg = $msg; files = $list.Count; match = $match; copied = $n } }
 }
 # ---------- Ver0.106: PC → 모바일 폰 되살리기 (USB) ----------
@@ -419,13 +429,13 @@ $send = {
       $ok = $false; for ($w = 0; $w -lt 600; $w++) { Start-Sleep -Milliseconds 200; $it = $tf.ParseName($nm); if ($it -and [int64]("0" + $it.ExtendedProperty('System.Size')) -eq $len) { $ok = $true; break } }
       if ($ok) { $bytes += $len } else { $bad++ }
     }
-    if ($n % 5 -eq 0 -or $n -eq $tot) { $sec = ([DateTime]::Now - $t0).TotalSeconds; St @{ busy = $true; phase = 'send'; done = $n; total = $tot; msg = "모바일 폰으로 보내는 중 $n / $tot개 ($([math]::Round($bytes/1MB,1))MB, 초당 $([math]::Round($bytes/1MB/[math]::Max($sec,0.1),1))MB, 이미 있던 것 $skip개)" + $(if ($bad) { " · 문제 $bad개" } else { '' }) } }
+    if ($n % 5 -eq 0 -or $n -eq $tot) { $sec = ([DateTime]::Now - $t0).TotalSeconds; St @{ busy = $true; phase = 'send'; done = $n; total = $tot; msg = "모바일 폰으로 보내는 중 $n / ${tot}개 ($([math]::Round($bytes/1MB,1))MB, 초당 $([math]::Round($bytes/1MB/[math]::Max($sec,0.1),1))MB, 이미 있던 것 ${skip}개)" + $(if ($bad) { " · 문제 ${bad}개" } else { '' }) } }
   }
   if ($bad -eq 0) {
     $mk = Join-Path $env:TEMP '_보내기끝.txt'; [IO.File]::WriteAllText($mk, "$($b.name)" + $(if ($b.clean) { "`nclean" } else { '' }), (New-Object Text.UTF8Encoding($false)))
     $topF.CopyHere($mk, 4 + 16 + 512 + 1024); Start-Sleep -Seconds 2
   }
-  St @{ busy = $false; done = $n; total = $tot; sendLast = @{ ok = ($bad -eq 0); at = (Now); msg = $(if ($bad -eq 0) { "파일 $tot개 (새로 $($tot - $skip)개, 이미 있던 것 $skip개, $([math]::Round($bytes/1MB,1))MB). 모바일 폰 앱이 바로 연락처에 넣습니다" } else { "문제 $bad개가 있어 연락처 넣기를 시작하지 않았습니다. [시작]을 다시 누르면 남은 것만 보냅니다" }) } }
+  St @{ busy = $false; done = $n; total = $tot; sendLast = @{ ok = ($bad -eq 0); at = (Now); msg = $(if ($bad -eq 0) { "파일 ${tot}개 (새로 $($tot - $skip)개, 이미 있던 것 ${skip}개, $([math]::Round($bytes/1MB,1))MB). 모바일 폰 앱이 바로 연락처에 넣습니다" } else { "문제 ${bad}개가 있어 연락처 넣기를 시작하지 않았습니다. [시작]을 다시 누르면 남은 것만 보냅니다" }) } }
 }
 # ---------- Ver0.116: PC판 창이 닫혀 있어도(윈도우 시작 때 저절로 켜짐) 도우미가 직접 와이파이로 모바일 폰 백업을 받는다 ----------
 # 모바일 폰 주소·열쇠·보관 폴더는 PC판 창이 /wifiset 으로 알려 준 것(wifi.json)을 쓴다. 바뀐 것만 받는다(크기 + SHA-256 지문값, 사진은 이름의 지문값).
@@ -470,10 +480,10 @@ $wsync = {
       [IO.File]::WriteAllBytes($tmp, $buf); Move-Item -LiteralPath $tmp -Destination $lp -Force; $bytes += $buf.Length
     } catch { $bad++; Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
     $done++
-    if ($done % 20 -eq 0 -or $done -eq $need.Count) { $sec = ([DateTime]::Now - $t0).TotalSeconds; St @{ busy = $true; addr = $addr; phone = $h.name; done = $done; total = $need.Count; msg = "받는 중 $done / $($need.Count) ($([math]::Round($bytes/1MB,1))MB, 초당 $([math]::Round($bytes/1MB/[math]::Max($sec,0.1),1))MB)" + $(if ($bad) { " · 문제 $bad개" } else { '' }) } }
+    if ($done % 20 -eq 0 -or $done -eq $need.Count) { $sec = ([DateTime]::Now - $t0).TotalSeconds; St @{ busy = $true; addr = $addr; phone = $h.name; done = $done; total = $need.Count; msg = "받는 중 $done / $($need.Count) ($([math]::Round($bytes/1MB,1))MB, 초당 $([math]::Round($bytes/1MB/[math]::Max($sec,0.1),1))MB)" + $(if ($bad) { " · 문제 ${bad}개" } else { '' }) } }
   }
   if ($bad -eq 0) { try { $hc.GetStringAsync("http://$addr/done?t=$tok&n=$($need.Count)").Result | Out-Null } catch { } }
-  St @{ busy = $false; addr = $addr; phone = $h.name; last = @{ ok = ($bad -eq 0); at = (Now); files = $list.Count; got = $need.Count; bad = $bad; msg = "PC판 창 없이 저절로 받음: 전체 $($n)개 중 새로 생기거나 바뀐 것 $($need.Count)개" + $(if ($bad) { ", 문제 $bad개 (다음 번에 다시 받습니다)" } else { ', 모두 지문값 확인' }) } }
+  St @{ busy = $false; addr = $addr; phone = $h.name; last = @{ ok = ($bad -eq 0); at = (Now); files = $list.Count; got = $need.Count; bad = $bad; msg = "PC판 창 없이 저절로 받음: 전체 $($n)개 중 새로 생기거나 바뀐 것 $($need.Count)개" + $(if ($bad) { ", 문제 ${bad}개 (다음 번에 다시 받습니다)" } else { ', 모두 지문값 확인' }) } }
 }
 function WifiTick {
   if ($script:wjob -and $script:wjob.State -eq 'Running') { return }
@@ -680,7 +690,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.autoOff = (Test-Path $aoff); $o.ver = '0.173'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.autoOff = (Test-Path $aoff); $o.ver = '0.174'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
@@ -706,7 +716,8 @@ while ($L.IsListening) {
       if ($q['u']) { $dir = Target; New-Item -ItemType Directory -Force -Path $dir | Out-Null }
       else {
         $m = "$($q['m'])"; $n = "$($q['n'])"; $rf = Join-Path $D 'root_path.txt'
-        if ($m -match '^_cu_mark_[a-z0-9]+\.txt$') {
+        $p0 = "$($q['p'])"; if ($p0 -and $p0 -notmatch '[\*\?"<>|]' -and (Test-Path -LiteralPath $p0 -PathType Container)) { $dir = $p0 }   # Ver0.174: PC판이 알고 있는 전체 경로면 찾지 않고 바로 연다
+        if (-not $dir -and $m -match '^_cu_mark_[a-z0-9]+\.txt$') {
           if (Test-Path $rf) { $c = (Get-Content $rf -Raw -Encoding UTF8).Trim(); if ($c -and (Test-Path -LiteralPath (Join-Path $c $m))) { $dir = $c } }
           $roots = @([Environment]::GetFolderPath('MyDocuments'), [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('UserProfile')) + @(Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Root -and $_.Free -ne $null } | ForEach-Object { $_.Root })
           $roots = @($roots | Where-Object { $_ } | Select-Object -Unique)
@@ -718,7 +729,7 @@ while ($L.IsListening) {
       }
       if ($dir -and (Test-Path -LiteralPath $dir)) {
         $root = $dir; $in = Join-Path $dir '묶인연락처풀기'; if (Test-Path -LiteralPath $in) { $dir = $in }   # 백업이 실제로 든 안쪽 폴더를 연다
-        if ($path -eq '/open') { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $dir + '"') }
+        if ($path -eq '/open') { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $dir + '"'); try { Start-Sleep -Milliseconds 700; (New-Object -ComObject WScript.Shell).AppActivate((Split-Path $dir -Leaf)) | Out-Null } catch { } }   # Ver0.174: 탐색기 창을 앞으로
         Reply $ctx @{ ok = $true; path = $dir; root = $root }
       } else { Reply $ctx @{ ok = $false; why = 'notfound' } }
     } elseif ($path -eq '/tophone') {
