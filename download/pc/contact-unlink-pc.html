@@ -34,7 +34,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 <div class="card">
   <b>1. PC 보관 폴더</b> <label style="display:inline-flex;align-items:center;gap:6px;font-weight:700;margin:4px 0"><input type="checkbox" id="rootAutoChk" onchange="ls('rootAuto', this.checked ? '1' : '0');autoChkDraw()"> 모두 자동 <span class="sub" style="font-weight:400">(바꾸지 않으면 지난번 폴더 그대로 저절로 씀. 끄면 켤 때마다 폴더를 확인합니다)</span></label>
   <div class="sub">모바일 폰 백업을 보관할 PC 폴더를 한 번 골라 주세요(예: 문서 안에 "연락처보관" 폴더를 새로 만들어 고르기). 그 안에 모바일 폰과 똑같이 "묶인연락처풀기" 폴더가 생깁니다.</div>
-  <div class="row"><button class="pri" onclick="pickRoot()">보관 폴더 고르기</button><span id="rootName" class="sub">아직 고르지 않았습니다</span><button id="regrant" style="display:none" onclick="regrant()" title="브라우저 보안 때문에 PC판 창을 새로 열면 보관 폴더에 쓰기를 다시 묻습니다. 허락 창에서 [방문할 때마다 허용]을 고르면 다음부터 묻지 않습니다. 허락하지 않아도 PC 도우미가 창 없이(허락 없이) 와이파이 백업을 계속합니다.">이 폴더 다시 쓰기 허락</button><button id="regrantQ" style="display:none" onclick="alert(this.title)" title="브라우저 보안 때문에 PC판 창을 새로 열면 보관 폴더에 쓰기를 다시 묻습니다. 허락 창에서 [방문할 때마다 허용]을 고르면 다음부터 묻지 않습니다. 허락하지 않아도 PC 도우미가 창 없이(허락 없이) 와이파이 백업을 계속합니다.">? 설명</button><button id="openRoot" onclick="openRoot()">📂 보관 폴더 열기</button></div>
+  <div class="row"><button class="pri" onclick="pickRoot()">보관 폴더 고르기</button><span id="rootName" class="sub">아직 고르지 않았습니다</span><button id="regrant" style="display:none" onclick="regrant()" data-tip="브라우저 보안 때문에 PC판 창을 새로 열면 보관 폴더에 쓰기를 다시 묻습니다. 허락 창에서 [방문할 때마다 허용]을 고르면 다음부터 묻지 않습니다. 허락하지 않아도 PC 도우미가 창 없이(허락 없이) 와이파이 백업을 계속합니다.">이 폴더 다시 쓰기 허락</button><button id="regrantQ" style="display:none" onclick="alert(this.title)" data-tip="브라우저 보안 때문에 PC판 창을 새로 열면 보관 폴더에 쓰기를 다시 묻습니다. 허락 창에서 [방문할 때마다 허용]을 고르면 다음부터 묻지 않습니다. 허락하지 않아도 PC 도우미가 창 없이(허락 없이) 와이파이 백업을 계속합니다.">? 설명</button><button id="openRoot" onclick="openRoot()">📂 보관 폴더 열기</button></div>
   <div id="rootPath" class="row" style="display:none;align-items:center"><span class="sub">위치:</span><code id="rootPathTxt" style="user-select:all;background:#f1f5f9;padding:4px 8px;border-radius:6px;word-break:break-all;flex:1"></code><button id="cpPath" onclick="copyPath()" disabled>📋 경로 복사</button></div>
   <div id="openMsg" class="sub" style="display:none"></div>
 </div>
@@ -131,7 +131,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.161';
+const VER = '0.162';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -360,7 +360,7 @@ function pairDraw(j){ pcWifi(); const e = $('#pairSt'); if (!e) return; const on
   // Ver0.103: ① 짝 ② 연결 ③ 보관 폴더(지난번 그대로) 불을 차례로. 그 아래 받기 단계(①~⑤)와 막대 그래프
   e.innerHTML = row(on && (!j || j.known !== false), on ? (j && j.known === false ? '① 짝 안 맺음: 모바일 폰이 이 PC를 잊었습니다. 번호 6자리를 한 번 더 묻습니다' : '① 짝 맺음: 이 PC와 모바일 폰 (번호 다시 안 물음)') : '① 짝 안 맺음: 모바일 폰을 처음 찾으면 번호 6자리를 한 번 묻습니다')
     + row(live, (live ? `② 모바일 폰과 연결됨: ${esc(j.name || '')} (Ver${esc(j.ver || '')})` : (on ? '② 모바일 폰과 연결 안 됨: 모바일 폰에서 앱을 켜 두면 저절로 찾습니다 (같은 와이파이)' : '② 모바일 폰과 연결 안 됨')) + wifiTxt(live ? j.wifi : null))
-    + row(!!(root && rootOk), root ? (rootOk ? `③ 보관 폴더 (지난번 그대로): ${pathOf() ? `<code style="user-select:all;word-break:break-all">${esc(pathOf())}</code>` : `"${esc(root.name)}" (전체 경로를 찾는 중…)`}` : `③ 보관 폴더 ${pathOf() ? `<code style="word-break:break-all">${esc(pathOf())}</code>` : `"${esc(root.name)}"`}: 브라우저가 다시 허락을 묻습니다 <button class="pri" onclick="regrant()" title="브라우저 보안 때문에 PC판 창을 새로 열면 보관 폴더에 쓰기를 다시 묻습니다. 허락 창에서 [방문할 때마다 허용]을 고르면 다음부터 묻지 않습니다. 허락하지 않아도 PC 도우미가 창 없이(허락 없이) 와이파이 백업을 계속합니다.">허락하기</button> <button onclick="alert(this.title)" title="브라우저 보안 때문에 PC판 창을 새로 열면 보관 폴더에 쓰기를 다시 묻습니다. 허락 창에서 [방문할 때마다 허용]을 고르면 다음부터 묻지 않습니다. 허락하지 않아도 PC 도우미가 창 없이(허락 없이) 와이파이 백업을 계속합니다.">? 설명</button> <span class="sub">(이 창 아무 곳이나 한 번 눌러도 허락 창이 뜹니다)</span>`) : '③ 보관 폴더: 아직 고르지 않았습니다. 위 1번에서 한 번만 고르면 다음부터 기억합니다'); }
+    + row(!!(root && rootOk), root ? (rootOk ? `③ 보관 폴더 (지난번 그대로): ${pathOf() ? `<code style="user-select:all;word-break:break-all">${esc(pathOf())}</code>` : `"${esc(root.name)}" (전체 경로를 찾는 중…)`}` : `③ 보관 폴더 ${pathOf() ? `<code style="word-break:break-all">${esc(pathOf())}</code>` : `"${esc(root.name)}"`}: 브라우저가 다시 허락을 묻습니다 <button class="pri" onclick="regrant()" data-tip="브라우저 보안 때문에 PC판 창을 새로 열면 보관 폴더에 쓰기를 다시 묻습니다. 허락 창에서 [방문할 때마다 허용]을 고르면 다음부터 묻지 않습니다. 허락하지 않아도 PC 도우미가 창 없이(허락 없이) 와이파이 백업을 계속합니다.">허락하기</button> <button onclick="alert(this.title)" data-tip="브라우저 보안 때문에 PC판 창을 새로 열면 보관 폴더에 쓰기를 다시 묻습니다. 허락 창에서 [방문할 때마다 허용]을 고르면 다음부터 묻지 않습니다. 허락하지 않아도 PC 도우미가 창 없이(허락 없이) 와이파이 백업을 계속합니다.">? 설명</button> <span class="sub">(이 창 아무 곳이나 한 번 눌러도 허락 창이 뜹니다)</span>`) : '③ 보관 폴더: 아직 고르지 않았습니다. 위 1번에서 한 번만 고르면 다음부터 기억합니다'); }
 // Ver0.77: 받기 단계를 모바일 폰 화면에도 똑같이 보여 준다(1초에 한 번만 알림)
 let tellAt = 0, tellT = 0;
 function tellPhone(){ if (!PH || !ls('tok')) return; const go = () => { tellAt = Date.now(); const s = [1,2,3,4,5].filter(k => W.txt[k]).map(k => W.txt[k]); const m = /받는 중 (\d+)%/.exec((W.txt[2] || [])[1] || ''); fetch(phone() + '/prog?' + auth() + '&j=' + encodeURIComponent(JSON.stringify({ s, pc: m ? +m[1] : null, dir: pathOf() || (root ? root.name : '') }))).catch(() => {}); };
@@ -1000,7 +1000,7 @@ const TIP = [
   // Ver0.83~0.85: 설명 말풍선 = 오른쪽 아래 [닫기], 위 손잡이를 끌어 옮기면 그 자리에 고정(저절로 안 닫힘), [복사] 단추·오른쪽 마우스로 복사, 글자를 끌어 골라 복사도 됨
   const tip = document.createElement('div'); tip.id = 'tipBox';
   tip.style.cssText = 'position:fixed;z-index:50;width:360px;max-width:calc(100vw - 16px);background:#102a43;color:#fff;padding:0 12px 10px;border-radius:10px;font-size:14px;line-height:1.5;box-shadow:0 6px 20px rgba(0,0,0,.3);display:none';
-  tip.innerHTML = '<div id="tipHand" title="끌어서 옮기면 그 자리에 고정됩니다" style="text-align:center;color:#9fb3c8;font-size:12px;padding:4px 0;cursor:move;user-select:none">⠿ 끌어서 옮기기</div><div id="tipTxt" style="user-select:text"></div><div style="display:flex;gap:6px;align-items:center;margin-top:8px"><span id="tipSt" style="flex:1;font-size:12px;color:#cfe3ff"></span><button id="tipDay" style="font-size:13px;padding:4px 10px">오늘은 안 보기</button><button id="tipCp" style="font-size:13px;padding:4px 10px">📋 복사</button><button id="tipX" style="font-size:13px;padding:4px 10px">✕ 닫기</button></div>';
+  tip.innerHTML = '<div id="tipHand" data-tip="끌어서 옮기면 그 자리에 고정됩니다" style="text-align:center;color:#9fb3c8;font-size:12px;padding:4px 0;cursor:move;user-select:none">⠿ 끌어서 옮기기</div><div id="tipTxt" style="user-select:text"></div><div style="display:flex;gap:6px;align-items:center;margin-top:8px"><span id="tipSt" style="flex:1;font-size:12px;color:#cfe3ff"></span><button id="tipDay" style="font-size:13px;padding:4px 10px">오늘은 안 보기</button><button id="tipCp" style="font-size:13px;padding:4px 10px">📋 복사</button><button id="tipX" style="font-size:13px;padding:4px 10px">✕ 닫기</button></div>';
   document.body.appendChild(tip);
   const tTxt = tip.querySelector('#tipTxt'), tSt = tip.querySelector('#tipSt'); let pinned = false, tipHide = 0;
   // Ver0.121: 단추(굵은 것·작은 것 모두), 펼치기 제목, 불 켜지는 단계 줄, 모두 자동 체크 = 어디든 마우스를 대거나 누르면 설명
@@ -1066,11 +1066,45 @@ const TIP = [
     const mv = m => { tip.style.left = Math.max(0, Math.min(innerWidth - 80, m.clientX - dx)) + 'px'; tip.style.top = Math.max(0, Math.min(innerHeight - 30, m.clientY - dy)) + 'px'; };
     const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); pinned = true; clearTimeout(tipHide); tSt.textContent = '📌 고정됨 · [닫기]를 누를 때까지 떠 있습니다'; };
     document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
-  const SEL = 'button,summary,.st,label,#pairSt > div';
-  document.addEventListener('mouseover', e => { if (dayOff()) return; const b = e.target.closest(SEL); if (!b || b.id === 'tipOn') return; const t = find(b); if (!t) return; clearTimeout(tipHide);
-    tTxt.textContent = t; tip.style.display = 'block'; hold(); if (pinned) return; const r = b.getBoundingClientRect(); let y = r.bottom + 8; if (y + tip.offsetHeight > innerHeight) y = r.top - tip.offsetHeight - 8; tip.style.left = Math.max(8, Math.min(innerWidth - 370, r.left)) + 'px'; tip.style.top = Math.max(0, y) + 'px'; });
-
-  document.addEventListener('click', e => { const b = e.target.closest(SEL); if (b && !tip.contains(b) && b.id !== 'tipOn' && !dayOff()) { const t = find(b); if (t && pinned) { tTxt.textContent = t; tip.style.display = 'block'; hold(); } else if (t) { tTxt.textContent = t; tip.style.display = 'block'; const r = b.getBoundingClientRect(); let y = r.bottom + 8; if (y + tip.offsetHeight > innerHeight) y = r.top - tip.offsetHeight - 8; tip.style.left = Math.max(8, Math.min(innerWidth - 370, r.left)) + 'px'; tip.style.top = Math.max(0, y) + 'px'; hold(); } } }, true);
+  // Ver0.162 (대표님 지시 32): 마우스가 지나가기만 하면 설명을 띄우지 않는다. 2초 넘게 가만히 머물러야 뜬다. 단추를 눌러도 설명은 뜨지 않고 그 일만 한다
+  const SEL = 'button,summary,.st,label,#pairSt > div,input,code,.pbar,.card > b,.card';
+  const CT = [
+    ['header', '맨 위: 왼쪽은 PC판 판 번호입니다(모바일 폰 앱과 같은 번호). [업데이트 확인]은 새 판이 있는지만 보고, [⬆ 업데이트]는 새 판을 받아 바꿉니다. 새 판은 묻지 않고 저절로도 받습니다.'],
+    ['#wifiCard', '2. 와이파이로 받기: 이 PC판을 켜 두고 모바일 폰 앱을 켜면, PC가 같은 와이파이에서 모바일 폰을 찾아 백업 파일 가운데 새로 생기거나 바뀐 것만 받습니다. 받은 파일은 크기와 지문값으로 하나하나 확인합니다. 처음 한 번만 모바일 폰에 나온 번호 6자리를 넣습니다.'],
+    ['#usbCard', '3. USB 선으로 받기: 모바일 폰을 USB로 꽂고 알림에서 [파일 전송]을 고르면, 불이 차례로 켜지며 PC에 없는 백업 파일만 복사하고 끝나면 모바일 폰과 PC를 하나하나 비교합니다. "모두 자동"을 켜면 5, 4, 3, 2, 1 뒤 저절로 시작합니다.'],
+    ['#newCard', '4. 새 모바일 폰으로 옮기기: 새 모바일 폰에 앱을 깔고 앱의 [📥 PC 백업 받아 바로 넣기]를 누른 뒤 여기 [▶ 보내고 바로 연락처에 넣기]를 누르면, 백업을 보내고 바로 연락처에 넣습니다. 넣은 뒤 글자 하나, 사진 바이트까지 백업과 같은지 견준 결과가 모바일 폰에 나옵니다. 자동으로 시작하지 않습니다.'],
+    ['#vcfCard', '6. VCF 더하기: PC에 있는 .vcf(브이시에프, 연락처 묶음 파일)를 초록 칸에 끌어다 놓거나 눌러서 고릅니다. 모바일 폰이 먼저 살펴 깨진 글자, 이미 있는 똑같은 연락처, 다시 묶일 위험을 보여 줍니다. [➕ 모바일 폰에 더하기]를 누르면 모바일 폰이 백업한 뒤 기존 연락처는 하나도 지우지 않고 새 것만 더합니다.'],
+    ['#rCard', '5. USB로 되살리기: PC 백업을 USB 선으로 모바일 폰에 보내고 모바일 폰 앱이 연락처에 넣습니다. 자동으로 시작하지 않고 단추를 눌러야 합니다.'],
+    ['#viewCard', '연락처 보기: 고른 백업에 든 연락처를 사진과 함께 PC에서 봅니다. 위 칸에 이름·번호·메모 일부를 넣으면 찾습니다. 읽기만 하고 아무것도 바꾸지 않습니다.'],
+    ['#bkDet', '백업 목록: PC 보관 폴더에 있는 백업들입니다. 줄마다 [보기], [이것으로 보내기], [지우기]가 있습니다. 원본 사진은 다른 백업이 쓰는 동안 지우지 않습니다.'],
+    ['#rootAutoChk', '모두 자동: 켜 두면 이 칸의 일을 5, 4, 3, 2, 1 뒤 묻지 않고 저절로 합니다. 끄면 단추를 눌러야 합니다. 업데이트해도 그대로 유지됩니다.'],
+    ['#addr', '주소 칸: 모바일 폰을 못 찾을 때만 씁니다. 모바일 폰 앱 [📶 와이파이로 PC와 주고받기]에 나온 주소(예: 192.168.0.5:8765)를 넣습니다.'],
+    ['#code', '번호 칸: 모바일 폰 앱에 나온 번호 6자리를 넣습니다. 처음 한 번만 넣으면 됩니다.'],
+    ['#q', '찾기 칸: 이름, 번호, 메모의 한 부분만 넣어도 찾습니다.'],
+    ['.pbar', '진행 막대: 지금 하는 일이 얼마나 되었는지 보여 줍니다. 아래 글에 단계와 남은 시간이 나옵니다.'],
+    ['code', '보관 폴더 위치: 백업이 저장되는 PC 폴더의 전체 경로입니다. 옆 [경로 복사]로 복사해 윈도우 탐색기 주소창에 붙여 넣으면 바로 열립니다.'],
+  ];
+  const ctFind = el => { for (const [q, d] of CT) if (el.closest(q)) return d; const c = el.closest('.card'); const h = c && c.querySelector(':scope > b, summary'); return h ? `${(h.textContent || '').trim()}: 이 칸에서 하는 일입니다. 단추 위에 마우스를 2초 얹으면 그 단추 설명이 나옵니다.` : null; };
+  const find2 = el => { if (tip.contains(el)) return null; if (el.matches('button,summary,.st,label,#pairSt > div')) { const t = find(el); if (t) return t; } return ctFind(el); };
+  let dwell = 0, mx = -999, my = -999, lastT = null;
+  const place = b => { const r = b.getBoundingClientRect(); let y = r.bottom + 8; if (y + tip.offsetHeight > innerHeight) y = r.top - tip.offsetHeight - 8; tip.style.left = Math.max(8, Math.min(innerWidth - 370, r.left)) + 'px'; tip.style.top = Math.max(0, y) + 'px'; };
+  document.addEventListener('mousemove', e => {
+    if (Math.hypot(e.clientX - mx, e.clientY - my) <= 6) return; // 가만히 있는 동안은 그대로 센다
+    mx = e.clientX; my = e.clientY; clearTimeout(dwell); if (dayOff() || tip.contains(e.target)) return;
+    const b = e.target.closest(SEL); if (!b || b.id === 'tipOn') return;
+    dwell = setTimeout(() => { const t = find2(e.target.closest('button,summary,.st,label,#pairSt > div') || b); if (!t) return; if (lastT === t && tip.style.display === 'block') return; lastT = t;
+      clearTimeout(tipHide); tTxt.textContent = t; tip.style.display = 'block'; hold(); if (!pinned) place(b); }, 2000);
+  });
+  document.addEventListener('mousedown', e => { if (!tip.contains(e.target)) clearTimeout(dwell); }, true);
+  document.addEventListener('mouseleave', () => clearTimeout(dwell)); addEventListener('wheel', () => clearTimeout(dwell), { passive: true });
+  // 터치 화면 PC: 1초 누르고 있으면 설명만 뜨고, 손을 떼도 그 단추는 실행하지 않는다
+  let lp = 0, lpFired = false, lx = 0, ly = 0;
+  document.addEventListener('touchstart', e => { lpFired = false; clearTimeout(lp); if (tip.contains(e.target)) return; const p = e.touches[0]; lx = p.clientX; ly = p.clientY; const el = e.target;
+    lp = setTimeout(() => { const b = el.closest(SEL); const t = b && find2(el.closest('button,summary,.st,label,#pairSt > div') || b); if (!t) return; lpFired = true; tTxt.textContent = t; tip.style.display = 'block'; hold(); if (!pinned) place(b); }, 1000); }, { passive: true, capture: true });
+  document.addEventListener('touchmove', e => { const p = e.touches[0]; if (Math.hypot(p.clientX - lx, p.clientY - ly) > 12) clearTimeout(lp); }, { passive: true, capture: true });
+  document.addEventListener('touchend', () => clearTimeout(lp), true);
+  document.addEventListener('click', e => { if (lpFired && !tip.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } lpFired = false; }, true);
+  document.addEventListener('contextmenu', e => { if (lpFired) e.preventDefault(); }, true);
 })();
 </script>
 </body></html>
