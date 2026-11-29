@@ -575,17 +575,20 @@ function PForm {
   if ($script:pf -and -not $script:pf.IsDisposed) { return }
   $f = $null; try { $f = New-Object CU.NAForm } catch { }; if (-not $f) { $f = New-Object System.Windows.Forms.Form; $f.TopMost = $true }
   $f.Text = '묶인 연락처 풀기 PC · USB 백업'; $f.FormBorderStyle = 'FixedToolWindow'; $f.ShowInTaskbar = $false
-  $f.StartPosition = 'Manual'; $f.ClientSize = New-Object System.Drawing.Size(460, 160); $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $f.Location = New-Object System.Drawing.Point(($wa.Right - 456), ($wa.Bottom - 180))
+  $f.StartPosition = 'Manual'; $f.ClientSize = New-Object System.Drawing.Size(600, 160); $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $f.Location = New-Object System.Drawing.Point(($wa.Right - 606), ($wa.Bottom - 180))
   $fn = New-Object System.Drawing.Font('Malgun Gothic', 9.5)
-  $lb = New-Object System.Windows.Forms.Label; $lb.Font = $fn; $lb.SetBounds(10, 8, 440, 80)
-  $pb = New-Object System.Windows.Forms.ProgressBar; $pb.SetBounds(10, 92, 380, 20); $pb.Maximum = 1000
-  $pc = New-Object System.Windows.Forms.Label; $pc.Font = New-Object System.Drawing.Font('Malgun Gothic', 10, [System.Drawing.FontStyle]::Bold); $pc.SetBounds(394, 92, 60, 22); $pc.TextAlign = 'MiddleRight'
+  $lb = New-Object System.Windows.Forms.Label; $lb.Font = $fn; $lb.SetBounds(10, 8, 580, 80)
+  $pb = New-Object System.Windows.Forms.ProgressBar; $pb.SetBounds(10, 92, 520, 20); $pb.Maximum = 1000
+  $pc = New-Object System.Windows.Forms.Label; $pc.Font = New-Object System.Drawing.Font('Malgun Gothic', 10, [System.Drawing.FontStyle]::Bold); $pc.SetBounds(534, 92, 60, 22); $pc.TextAlign = 'MiddleRight'
   $b1 = New-Object System.Windows.Forms.Button; $b1.Text = 'PC판 창 열기'; $b1.Font = $fn; $b1.SetBounds(10, 122, 104, 30); $b1.add_Click({ & $openUi })
-  $b4 = New-Object System.Windows.Forms.Button; $b4.Text = '지금 바로 시작 (수동)'; $b4.Font = $fn; $b4.SetBounds(120, 122, 160, 30)
-  $b4.add_Click({ $l = AskLabel; if ($script:cdAt -and $script:autoN -eq 0 -and -not ($script:job -and $script:job.State -eq 'Running')) { StartCopy $l } else { SetLabel $l } })
-  $b2 = New-Object System.Windows.Forms.Button; $b2.Text = '■ 멈춤'; $b2.Font = $fn; $b2.SetBounds(286, 122, 90, 30)
+  $b4 = New-Object System.Windows.Forms.Button; $b4.Text = '지금 바로 시작 (수동)'; $b4.Font = $fn; $b4.SetBounds(256, 122, 160, 30)
+  $b4.add_Click({ $l = AskLabel; if (-not ($script:job -and $script:job.State -eq 'Running')) { StartCopy $l } else { SetLabel $l } })   # Ver0.171: 자동이 실패해 멈춘 뒤에도 바로 시작
+  # Ver0.171 (대표님 지시): 이름을 묻지 않고 바로 시작하는 단추
+  $b5 = New-Object System.Windows.Forms.Button; $b5.Text = '▶ 바로 시작 (이름 그대로)'; $b5.Font = $fn; $b5.SetBounds(120, 122, 130, 30)
+  $b5.add_Click({ if (-not ($script:job -and $script:job.State -eq 'Running')) { $script:cdStop = $false; StartCopy '' } })
+  $b2 = New-Object System.Windows.Forms.Button; $b2.Text = '■ 멈춤'; $b2.Font = $fn; $b2.SetBounds(422, 122, 90, 30)
   $b2.add_Click({ if ($script:job -and $script:job.State -eq 'Running') { New-Item -ItemType File -Force -Path (Join-Path (Target) '.stop') | Out-Null } else { $script:cdStop = $true; $script:pfHide = $true; $script:pf.Hide() } })
-  $b3 = New-Object System.Windows.Forms.Button; $b3.Text = '닫기'; $b3.Font = $fn; $b3.SetBounds(382, 122, 70, 30); $b3.add_Click({ $script:pfHide = $true; $script:pf.Hide() })
+  $b3 = New-Object System.Windows.Forms.Button; $b3.Text = '닫기'; $b3.Font = $fn; $b3.SetBounds(518, 122, 72, 30); $b3.add_Click({ $script:pfHide = $true; $script:pf.Hide() })
   # 지침 32: 설명은 마우스가 2초 머물러야 뜬다
   $tt = New-Object System.Windows.Forms.ToolTip; $tt.InitialDelay = 2000; $tt.ReshowDelay = 2000; $tt.AutoPopDelay = 30000
   $tt.SetToolTip($b1, '묶인 연락처 풀기 PC판 창을 엽니다. 거기서 3번 칸에 같은 진행이 자세히 보이고, 백업이 끝나면 그 백업으로 이름을 바꾸거나 메모를 적을 수 있습니다.')
@@ -594,7 +597,8 @@ function PForm {
   $tt.SetToolTip($b4, '10초 세기 중에는: 기다리지 않고 바로 시작합니다. 먼저 이번 백업 파일에 붙일 이름(이슈 메모, 예: 김사장 번호 바뀜)을 적는 칸이 뜹니다. 받는 중이거나 끝난 뒤에는 [✎ 이름 붙이기]로 바뀌어, 이번 백업 파일 이름을 그때그때 바꿀 수 있습니다. PC에 받은 파일 이름만 바뀌고 모바일 폰 파일은 그대로입니다.')
   $tt.SetToolTip($pb, '이번 USB 백업이 얼마나 됐는지입니다. ① 바뀐 것 목록 받기 → ② PC에 이미 있는지 견주기 → ③ 바뀐 것만 받기 순서로 찹니다.')
   $tt.SetToolTip($lb, '지금 하는 일입니다. "양보 중"이면 사진·동영상 복사가 돌고 있어 그 속도를 빼앗지 않게 쉬는 중이고, 복사가 끝나면 저절로 이어서 받습니다.')
-  $f.Controls.AddRange(@($lb, $pb, $pc, $b1, $b4, $b2, $b3)); $f.Tag = @{ lb = $lb; pb = $pb; pc = $pc; b2 = $b2; b4 = $b4 }
+  $tt.SetToolTip($b5, '이름(이슈 메모)을 묻지 않고 지금 바로 USB 백업을 시작합니다. 백업 파일 이름은 날짜·시간 그대로입니다. 자동 시작이 실패해 멈췄을 때도 이 단추로 다시 시작합니다. 이름은 나중에 [✎ 이름 붙이기]로 붙일 수 있습니다.')
+  $f.Controls.AddRange(@($lb, $pb, $pc, $b1, $b5, $b4, $b2, $b3)); $f.Tag = @{ lb = $lb; pb = $pb; pc = $pc; b2 = $b2; b4 = $b4; b5 = $b5 }
   $f.add_FormClosing({ param($s0, $e0) $e0.Cancel = $true; $script:pfHide = $true; $s0.Hide() })
   $script:pf = $f
 }
@@ -606,7 +610,7 @@ function PTick {
   if ($counting -and -not $script:pfHide) {
     PForm; $g = $script:pf.Tag; $left = [math]::Max(1, 10 - [int]([DateTime]::Now - $script:cdAt).TotalSeconds)
     $g.lb.Text = "USB로 모바일 폰을 찾았습니다.`n⏱ $left 초 뒤 저절로 바뀐 것만 백업합니다. 이번 백업에 이름(이슈 메모)을 붙이려면 [지금 바로 시작 (수동)]을 누르세요."
-    $g.pb.Value = 0; $g.pc.Text = "⏱ $left"; $g.b2.Enabled = $true; $g.b2.Text = '■ 멈춤'; $g.b4.Text = '지금 바로 시작 (수동)'; $g.b4.Enabled = $true
+    $g.pb.Value = 0; $g.pc.Text = "⏱ $left"; $g.b2.Enabled = $true; $g.b2.Text = '■ 멈춤'; $g.b4.Text = '지금 바로 시작 (수동)'; $g.b4.Enabled = $true; $g.b5.Enabled = $true
     if (-not $script:pf.Visible) { $script:pf.Show() }
     return
   }
@@ -621,7 +625,7 @@ function PTick {
     if ($run) { $tx = "지금 하는 일: USB로 바뀐 것만 백업`n" + $st.msg } elseif ($st.last) { $p = $(if ($st.last.ok) { 100 } else { $p }); $tx = $(if ($st.last.ok) { '백업 끝: ' } else { '백업 멈춤: ' }) + $st.last.msg }
   }
   if ($script:labNow) { $tx += "`n파일 이름: $($script:labNow)" } elseif ($script:pendLabel) { $tx += "`n끝나면 붙일 이름: $($script:pendLabel)" }
-  $g.lb.Text = $tx; $g.pb.Value = [int]([math]::Max(0, [math]::Min(1000, $p * 10))); $g.pc.Text = ('{0:0}%' -f $p); $g.b2.Enabled = [bool]$run; $g.b2.Text = '■ 멈춤'; $g.b4.Text = '✎ 이름 붙이기'; $g.b4.Enabled = $true
+  $g.lb.Text = $tx; $g.pb.Value = [int]([math]::Max(0, [math]::Min(1000, $p * 10))); $g.pc.Text = ('{0:0}%' -f $p); $g.b2.Enabled = [bool]$run; $g.b2.Text = '■ 멈춤'; $g.b4.Text = $(if ($run) { '✎ 이름 붙이기' } else { '지금 바로 시작 (수동)' }); $g.b4.Enabled = $true; $g.b5.Enabled = -not $run
   if (-not $script:pf.Visible) { $script:pf.Show() }
   $ni.Text = ('묶인 연락처 풀기 PC · USB 백업 ' + ('{0:0}%' -f $p)).Substring(0, [math]::Min(63, ('묶인 연락처 풀기 PC · USB 백업 ' + ('{0:0}%' -f $p)).Length))
 }
@@ -676,7 +680,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.autoOff = (Test-Path $aoff); $o.ver = '0.170'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.autoOff = (Test-Path $aoff); $o.ver = '0.171'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
