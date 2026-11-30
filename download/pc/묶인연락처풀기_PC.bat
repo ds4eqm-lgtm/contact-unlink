@@ -12,7 +12,7 @@ $D = Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC'
 New-Item -ItemType Directory -Force -Path $D | Out-Null
 $base = 'https://raw.githubusercontent.com/ds4eqm-lgtm/contact-unlink/main/'
 $html = Join-Path $D 'contact-unlink-pc.html'
-$ico  = Join-Path $D 'contact-unlink-pc.ico'
+$ico  = Join-Path $D 'contact-unlink-pc-180.ico'   # Ver0.180: 그림 위에 PHONEBOOK UNLINK 글자. 새 이름이라 윈도우가 예전 아이콘 그림을 기억해 두었어도 바로 바뀜
 $vf   = Join-Path $D 'ver.txt'
 function VNum($v) { $p = "$v".Split('.'); return [int]$p[0] * 1000 + [int]$p[1] }
 $cur = '0.0'; if (Test-Path $vf) { $cur = (Get-Content $vf -Raw).Trim() }
@@ -24,7 +24,7 @@ try {
     Invoke-WebRequest -Uri ($base + 'download/pc/contact-unlink-pc.html?t=' + [DateTime]::Now.Ticks) -OutFile $tmp -UseBasicParsing -TimeoutSec 120
     if ((Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower() -eq "$($j.pcSha)".ToLower()) { Move-Item -Force $tmp $html; Set-Content -Path $vf -Value $j.pc -Encoding ASCII } else { Remove-Item $tmp -Force }
   }
-  if (-not (Test-Path $ico)) { Invoke-WebRequest -Uri ($base + 'download/pc/contact-unlink-pc.ico') -OutFile $ico -UseBasicParsing -TimeoutSec 60 }
+  if (-not (Test-Path $ico)) { Invoke-WebRequest -Uri ($base + 'download/pc/contact-unlink-pc-180.ico') -OutFile $ico -UseBasicParsing -TimeoutSec 60 }
 } catch { }
 # 실행기 자신을 늘 같은 곳에 두고, 바탕화면과 시작 메뉴에 아이콘을 만든다(이미 있으면 그대로 고쳐 씀)
 $bat = Join-Path $D '묶인연락처풀기_PC.bat'
@@ -78,7 +78,7 @@ try { $L.Start() } catch { exit }   # 이미 다른 창에서 도우미가 돌�
 # Ver0.118: 알림 영역(작업 표시줄 오른쪽 아래 ^ 안) 아이콘. 창을 X로 닫아도 여기서 계속 돌며 와이파이 자동 백업을 한다
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $ni = New-Object System.Windows.Forms.NotifyIcon
-$icoP = Join-Path $D 'contact-unlink-pc.ico'; try { $ni.Icon = New-Object System.Drawing.Icon $icoP } catch { $ni.Icon = [System.Drawing.SystemIcons]::Application }
+$icoP = Join-Path $D 'contact-unlink-pc-180.ico'; if (-not (Test-Path $icoP)) { $icoP = Join-Path $D 'contact-unlink-pc.ico' }; try { $ni.Icon = New-Object System.Drawing.Icon $icoP } catch { $ni.Icon = [System.Drawing.SystemIcons]::Application }
 $ni.Text = '묶인 연락처 풀기 PC: 뒤에서 자동 백업 대기 중'
 $openUi = {
   $h = Join-Path $D 'contact-unlink-pc.html'; $u = 'file:///' + ($h -replace '\\', '/')
@@ -746,6 +746,20 @@ function SelfRestart {
   Start-Process -FilePath $bat -ArgumentList '/bg' -WindowStyle Hidden
   [Environment]::Exit(0)
 }
+# Ver0.180 (대표님: 아이콘 그림 위에 무엇인지 글자로): 새 아이콘 파일을 받아 바탕화면·시작 메뉴 바로가기와 알림 영역 아이콘을 바꾼다 (그림은 그대로, 글자만 더함)
+function IconUpd($base) {
+  try {
+    $ic2 = Join-Path $D 'contact-unlink-pc-180.ico'
+    if (-not (Test-Path $ic2)) { $t2 = "$ic2.new"; Invoke-WebRequest -Uri ($base + 'download/pc/contact-unlink-pc-180.ico') -OutFile $t2 -UseBasicParsing -TimeoutSec 60; if ((Get-Item $t2).Length -gt 1000) { Move-Item -Force $t2 $ic2 } else { Remove-Item $t2 -Force } }
+    if (-not (Test-Path $ic2)) { return }
+    $w2 = New-Object -ComObject WScript.Shell; $chg = $false
+    foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
+      $lp2 = Join-Path $dir '묶인 연락처 풀기 PC.lnk'; if (-not (Test-Path $lp2)) { continue }
+      $l2 = $w2.CreateShortcut($lp2); if ($l2.IconLocation -notlike "*contact-unlink-pc-180.ico*") { $l2.IconLocation = $ic2; $l2.Save(); $chg = $true } }
+    if ($chg) { try { $ni.Icon = New-Object System.Drawing.Icon $ic2 } catch { }; try { Start-Process -FilePath 'ie4uinit.exe' -ArgumentList '-show' -WindowStyle Hidden } catch { } }
+  } catch { }
+}
+try { IconUpd 'https://raw.githubusercontent.com/ds4eqm-lgtm/contact-unlink/main/' } catch { }   # 도우미가 켜질 때 한 번
 function SelfUpd($force) {
   if (([DateTime]::Now - $script:updAt).TotalMinutes -lt $(if ($force) { 3 } else { 30 })) { return }; $script:updAt = [DateTime]::Now
   if (($script:job -and $script:job.State -eq 'Running') -or ($script:wjob -and $script:wjob.State -eq 'Running')) { $script:updAt = [DateTime]::Now.AddMinutes(-25); return }
@@ -753,6 +767,7 @@ function SelfUpd($force) {
   $j = Invoke-RestMethod -Uri ($base + 'app/version.json?t=' + [DateTime]::Now.Ticks) -TimeoutSec 15
   function VN($v) { $p = "$v".Split('.'); return [int]$p[0] * 1000 + [int]$p[1] }
   $cur = '0.0'; if (Test-Path $vf) { $cur = (Get-Content $vf -Raw).Trim() }
+  IconUpd $base
   if ($j.pc -and (VN $j.pc) -gt (VN $cur)) { $tmp = "$html.new"; Invoke-WebRequest -Uri ($base + 'download/pc/contact-unlink-pc.html?t=' + [DateTime]::Now.Ticks) -OutFile $tmp -UseBasicParsing -TimeoutSec 120
     if ((Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower() -eq "$($j.pcSha)".ToLower()) { Move-Item -Force $tmp $html; Set-Content -Path $vf -Value $j.pc -Encoding ASCII } else { Remove-Item $tmp -Force } }
   if ($j.batSha -and ((Get-FileHash $bat -Algorithm SHA256).Hash.ToLower() -ne "$($j.batSha)".ToLower())) { $tb = "$bat.new"; Invoke-WebRequest -Uri ($base + 'download/pc/' + [Uri]::EscapeDataString('묶인연락처풀기_PC.bat') + '?t=' + [DateTime]::Now.Ticks) -OutFile $tb -UseBasicParsing -TimeoutSec 60
@@ -787,7 +802,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.179'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.180'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
