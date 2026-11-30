@@ -88,7 +88,7 @@ $openUi = {
 }
 $cm = New-Object System.Windows.Forms.ContextMenuStrip
 [void]$cm.Items.Add('PC판 창 열기', $null, { & $openUi })
-[void]$cm.Items.Add('지금 와이파이로 백업 받기', $null, { $script:wLast = [DateTime]::MinValue; $script:seen = [DateTime]::Now.AddMinutes(-10); $script:wTick = [DateTime]::MinValue; $ni.ShowBalloonTip(3000, '묶인 연락처 풀기 PC', '모바일 폰을 찾아 바뀐 것만 받습니다', 'Info') })
+[void]$cm.Items.Add('지금 와이파이로 백업 받기', $null, { $script:wPause = $false; $script:wLast = [DateTime]::MinValue; $script:seen = [DateTime]::Now.AddMinutes(-10); $script:wTick = [DateTime]::MinValue; $ni.ShowBalloonTip(3000, '묶인 연락처 풀기 PC', '모바일 폰을 찾아 바뀐 것만 받습니다', 'Info') })
 [void]$cm.Items.Add('끝내기 (다음에 윈도우를 켜면 다시 켜짐)', $null, { $ni.Visible = $false; try { $L.Stop() } catch { }; [Environment]::Exit(0) })
 $ni.ContextMenuStrip = $cm; $ni.add_DoubleClick({ & $openUi }); $ni.Visible = $true
 $tf = Join-Path $D 'usb_target.txt'
@@ -450,7 +450,7 @@ $copy = {
   try { $mw.Close() } catch { }
   try { if ([IO.Directory]::Exists($tmpD)) { [IO.Directory]::Delete($tmpD, $true) } } catch { }   # Ver0.177: 임시 칸은 끝나면 지운다
   if (-not $S.stop -and -not (FindAgain)) { St @{ busy = $false; last = @{ ok = $false; resume = $true; msg = "모바일 폰 연결이 끊겼습니다 (12초 동안 여러 번 다시 찾아도 모바일 폰이 보이지 않음). 받은 것 $($S.n)개까지 PC에 남았습니다. 다시 꽂으면 처음부터 하지 않고 이어서 합니다" } }; return }
-  if ($S.stop) { RmF (JP $T '.stop'); St @{ busy = $false; last = @{ ok = $false; resume = $true; msg = "멈췄습니다. 새로 받은 것 $($S.n)개. 다시 시작하면 끝낸 것은 건너뛰고 이어서 합니다" } }; return }
+  if ($S.stop) { RmF (JP $T '.stop'); St @{ busy = $false; last = @{ ok = $false; resume = $true; msg = "멈췄습니다 (멈춤 단추). 저절로 다시 시작하지 않습니다. 새로 받은 것 $($S.n)개는 PC에 남았고, [▶ 바로 시작]을 누르거나 USB를 뽑았다 다시 꽂으면 끝낸 것은 건너뛰고 이어서 합니다"; stopped = $true } }; return }
   $yTxt = $(if ($S.yieldSec -ge 1) { ", 다른 복사에 $([int]$S.yieldSec)초 양보" } else { '' })
   $secAll = [int]([DateTime]::Now - $S.t0).TotalSeconds
   if ($fastOk) {
@@ -580,6 +580,7 @@ $wsync = {
 }
 function WifiTick {
   if ($script:wjob -and $script:wjob.State -eq 'Running') { return }
+  if ($script:wPause) { return }   # Ver0.179: 멈춤을 누른 뒤에는 와이파이도 저절로 받지 않는다 (작업 표시줄 메뉴 [지금 와이파이로 백업 받기]나 PC판 [모바일 폰에서 받기]로 다시)
   if (([DateTime]::Now - $script:seen).TotalMinutes -lt 2) { return }       # PC판 창이 열려 있으면 창이 받는다
   if (-not (Test-Path $wf)) { return }
   $want = $false; try { $c = Get-Content $wf -Raw -Encoding UTF8 | ConvertFrom-Json; if ($c.addr -and $c.tok) { $j = Invoke-RestMethod -Uri "http://$($c.addr)/hello?t=$($c.tok)" -TimeoutSec 2; $want = [bool]$j.want } } catch { }
@@ -644,6 +645,7 @@ function AskLabel {
   return [Microsoft.VisualBasic.Interaction]::InputBox("이번 백업 파일에 붙일 이름(이슈 메모)을 적어 주세요.`n예: 김사장 번호 바뀜`n`n비워 두면 이름 없이 그대로 둡니다. 모바일 폰 파일은 바뀌지 않고 PC에 받은 백업 파일 이름만 바뀝니다.", '묶인 연락처 풀기 PC · 백업 이름 붙이기', '')
 }
 function StartCopy($label) {
+  $script:userStop = $false   # Ver0.179: 손으로 시작하면 멈춤을 푼다
   $T = Target; New-Item -ItemType Directory -Force -Path $T | Out-Null
   Remove-Item (Join-Path $T '.stop') -Force -ErrorAction SilentlyContinue; Remove-Item $sf -Force -ErrorAction SilentlyContinue
   $script:job = Start-Job -ScriptBlock $copy -ArgumentList $T, $sf, $finder.ToString()
@@ -654,6 +656,8 @@ $cdAt = $null; $cdStop = $false
 function MyDevs { if (Test-Path $devsF) { return @(Get-Content $devsF -Encoding UTF8 | Where-Object { $_ }) }; return @() }
 function AutoUsb {
   if ($script:job -and $script:job.State -eq 'Running') { return }
+  # Ver0.179 (대표님: 멈춤을 누르면 저절로 다시 시작하지 말 것): 멈춤을 누른 뒤에는 USB를 뽑거나 [바로 시작]·[지금 바로 시작]을 누를 때까지 쉰다
+  if ($script:userStop) { $r0 = $null; try { $r0 = FindCU $script:sh } catch { }; if (-not ($r0 -and $r0.cu)) { $script:userStop = $false; $script:autoN = 0; $script:autoOk = $false; $script:cdAt = $null; $script:cdStop = $false }; return }
   if ($script:job -and $script:autoN -gt 0 -and (Test-Path $sf)) { try { $st0 = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; if ($st0.last -and $st0.last.ok) { if (-not $script:autoOk) { $script:autoOk = $true; $dv0 = $script:autoDev; if ($dv0 -and -not ((MyDevs) -contains $dv0)) { Add-Content -Path $devsF -Value $dv0 -Encoding UTF8 } } } } catch { } }
   if ($script:autoOk -or $script:autoN -ge 6 -or (Test-Path $aoff)) { return }
   if (([DateTime]::Now - $script:autoAt).TotalSeconds -lt $(if ($script:autoN) { 45 } else { 0 })) { return }
@@ -690,7 +694,7 @@ function PForm {
   $b5 = New-Object System.Windows.Forms.Button; $b5.Text = '▶ 바로 시작 (이름 그대로)'; $b5.Font = $fn; $b5.SetBounds(120, 122, 130, 30)
   $b5.add_Click({ if (-not ($script:job -and $script:job.State -eq 'Running')) { $script:cdStop = $false; StartCopy '' } })
   $b2 = New-Object System.Windows.Forms.Button; $b2.Text = '■ 멈춤'; $b2.Font = $fn; $b2.SetBounds(422, 122, 90, 30)
-  $b2.add_Click({ if ($script:job -and $script:job.State -eq 'Running') { New-Item -ItemType File -Force -Path (Join-Path (Target) '.stop') | Out-Null } else { $script:cdStop = $true; $script:pfHide = $true; $script:pf.Hide() } })
+  $b2.add_Click({ $script:userStop = $true; if ($script:job -and $script:job.State -eq 'Running') { New-Item -ItemType File -Force -Path (Join-Path (Target) '.stop') | Out-Null } else { $script:cdStop = $true; $script:pfHide = $true; $script:pf.Hide() } })
   $b3 = New-Object System.Windows.Forms.Button; $b3.Text = '닫기'; $b3.Font = $fn; $b3.SetBounds(518, 122, 72, 30); $b3.add_Click({ $script:pfHide = $true; $script:pf.Hide() })
   # 지침 32: 설명은 마우스가 2초 머물러야 뜬다
   $tt = New-Object System.Windows.Forms.ToolTip; $tt.InitialDelay = 2000; $tt.ReshowDelay = 2000; $tt.AutoPopDelay = 30000
@@ -783,7 +787,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.autoOff = (Test-Path $aoff); $o.ver = '0.178'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.179'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
@@ -833,6 +837,7 @@ while ($L.IsListening) {
         $autoN = 6   # Ver0.166: 되살리기(PC → 모바일 폰) 중인 연결에서는 저절로 받지 않는다
         Reply $ctx @{ ok = $true }
       } else { Reply $ctx @{ ok = $false; err = '다른 일(백업)을 하는 중입니다. 끝나면 다시 눌러 주세요' } }
+    } elseif ($path -eq '/wpause') { $script:wPause = ($ctx.Request.Url.Query -match 'on=1'); Reply $ctx @{ ok = $true; wPause = $script:wPause }   # Ver0.179
     } elseif ($path -eq '/wifi') {
       # Ver0.112: 이 PC가 붙은 와이파이(이름·세기·대역·채널)와 주변 와이파이(이름별 가장 센 것, 센 순서)
       $o = @{ ok = $true; near = @() }
@@ -894,7 +899,7 @@ while ($L.IsListening) {
       # Ver0.166: PC판 창이 기억한 대표님 모바일 폰 기기 번호를 도우미에게도 알려 준다 (다른 기계면 저절로 받지 않게)
       $q = $ctx.Request.Url.Query; $m0 = [regex]::Match($q, 'd=([^&]*)'); if ($m0.Success) { $ds = @([Uri]::UnescapeDataString($m0.Groups[1].Value).Split(',') | Where-Object { $_ -match '^[0-9A-Za-z]{4,40}$' }); $all = @(@(MyDevs) + $ds | Select-Object -Unique); if ($all.Count) { [IO.File]::WriteAllLines($devsF, [string[]]$all, (New-Object Text.UTF8Encoding($false))) } }
       Reply $ctx @{ ok = $true }
-    } elseif ($path -eq '/stop') { New-Item -ItemType File -Force -Path (Join-Path (Target) '.stop') | Out-Null; Reply $ctx @{ ok = $true }
+    } elseif ($path -eq '/stop') { if ($ctx.Request.Url.Query -notmatch 'upd=1') { $script:userStop = $true; $script:wPause = $true }; New-Item -ItemType File -Force -Path (Join-Path (Target) '.stop') | Out-Null; Reply $ctx @{ ok = $true }
     } else { Reply $ctx @{ ok = $false } }
   } catch { try { Reply $ctx @{ ok = $false; err = "$_" } } catch { } }
 }
