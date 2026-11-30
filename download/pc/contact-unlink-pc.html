@@ -133,7 +133,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.180';
+const VER = '0.182';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -217,6 +217,10 @@ async function dirOf(sub, create){ const b = await base(create); return sub ? b.
 async function sha(buf){ const h = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2,'0')).join(''); }
 const nameSha = n => /^[0-9a-f]{64}/.test(n) ? n.slice(0,64) : null;
 async function fileOf(path){ const k = path.lastIndexOf('/'); const d = await dirOf(k < 0 ? '' : path.slice(0,k)); return (await d.getFileHandle(path.slice(k+1))).getFile(); }
+// Ver0.181: PC에서만 옮긴 것(오래된백업 폴더, 이름 붙인 백업)은 .이름바꾸기.txt 를 보고 찾는다 (다시 받지 않게)
+let REN = new Map();
+async function loadRen(){ REN = new Map(); try { const t = await (await fileOf('.이름바꾸기.txt')).text(); for (const ln of t.split('\n')) { const a = ln.replace('\r', '').split('\t'); if (a.length >= 2 && a[0] && a[1]) REN.set(a[0], a[1].replace(/\\/g, '/')); } } catch(e){} }
+async function fileOf2(p){ try { return await fileOf(p); } catch(e) { if (!p.includes('/') && REN.has(p)) return await fileOf(REN.get(p)); throw e; } }
 async function writeFile(path, buf){
   const k = path.lastIndexOf('/'); const d = await dirOf(k < 0 ? '' : path.slice(0,k), true);
   const h = await d.getFileHandle(path.slice(k+1), { create: true }); const w = await h.createWritable(); await w.write(buf); await w.close();
@@ -410,11 +414,11 @@ async function wifiGet(){
     let r; try { for (let k = 0; ; k++) { try { r = await fetch(phone() + '/list?' + auth()); break; } catch(e) { if (stop || k >= 3) throw new Error('모바일 폰이 목록을 보내는 중에 연결이 끊겼습니다(모바일 폰 앱이 업데이트로 다시 켜졌을 수 있습니다). 다시 누르면 이어 받습니다.'); wStep(2, null, `② 받기 준비 1/2: 모바일 폰 앱이 다시 켜지는 중일 수 있어 ${k + 1}번째 다시 연결하는 중… (15초 기다림)`); await new Promise(z => setTimeout(z, 15000)); try { await connect(); wStep(1, true, '① 모바일 폰 찾음: ' + esc($('#phName').textContent.replace('찾은 모바일 폰: ', ''))); } catch(e2) { } } } } finally { clearInterval(lt); }
     if (r.status === 403) { ls('tok', null); throw new Error('모바일 폰이 이 PC를 모릅니다. 다시 누르면 번호를 한 번 물어봅니다.'); }
     if (!r.ok) throw new Error('모바일 폰이 응답하지 않습니다 (' + r.status + ')');
-    const list = await r.json(); let need = [], have = 0, bytes = 0, chk = 0;
+    try { await hget('/arch'); } catch(e){} await loadRen(); const list = await r.json(); let need = [], have = 0, bytes = 0, chk = 0;
     const tC = Date.now(); let lastC = 0;
     for (const f of list) {
       let skip = false;
-      if (!badSet.has(f.p)) try { const x = await fileOf(f.p); if (x.size === f.size && (nameSha(f.p.split('/').pop()) === f.sha || await sha(await x.arrayBuffer()) === f.sha)) skip = true; } catch(e){}
+      if (!badSet.has(f.p)) try { const x = await fileOf2(f.p); if (x.size === f.size && (nameSha(f.p.split('/').pop()) === f.sha || await sha(await x.arrayBuffer()) === f.sha)) skip = true; } catch(e){}
       if (skip) have++; else { need.push(f); bytes += f.size; }
       if (++chk % 50 === 0 && Date.now() - lastC > 400) { lastC = Date.now(); const pc = chk * 100 / list.length; prog(chk, list.length, `PC에 이미 있는 것 확인 중 ${chk} / ${list.length}`); wStep(2, null, `② 받기 준비 2/2: PC에 이미 있는 것 확인 중 ${Math.floor(pc)}% (${chk} / ${list.length}개)<br><span class="sub">${tTxt(tC, pc)}</span>`); }
     }
@@ -454,7 +458,7 @@ async function wifiGet(){
       wStep(2, true, `② 받기 끝 (${done} / ${total}개)`); wStep(3, bad.length ? false : true, bad.length ? `③ 받기 ${total ? Math.floor(Math.max(0, total - bad.length) * 100 / total) : 0}% 완료, 문제 ${bad.length}개 (다시 누르면 문제인 것만 다시 받습니다)` : `③ 받기 완료 100%: 새로 ${total}개 (${mb(bytes)})`);
       // ④ 모바일 폰 목록의 파일이 PC에 모두 있는지(이름·크기, 사진은 이름의 지문값) 하나하나 짝을 맞춘다
       wStep(4, null, '④ 모바일 폰과 비교하는 중 0%'); let pair = 0, ci = 0; const t4 = Date.now(); let l4 = 0;
-      for (const f of list) { try { const x = await fileOf(f.p); if (x.size === f.size && !badSet.has(f.p)) pair++; } catch(e){} if (++ci % 50 === 0 && Date.now() - l4 > 400) { l4 = Date.now(); const pc = ci * 100 / list.length; wStep(4, null, `④ 모바일 폰과 비교하는 중 ${Math.floor(pc)}% (${ci} / ${list.length}개)<br><span class="sub">${tTxt(t4, pc)}</span>`); } }
+      for (const f of list) { try { const x = await fileOf2(f.p); if (x.size === f.size && !badSet.has(f.p)) pair++; } catch(e){} if (++ci % 50 === 0 && Date.now() - l4 > 400) { l4 = Date.now(); const pc = ci * 100 / list.length; wStep(4, null, `④ 모바일 폰과 비교하는 중 ${Math.floor(pc)}% (${ci} / ${list.length}개)<br><span class="sub">${tTxt(t4, pc)}</span>`); } }
       wStep(4, true, `④ 비교 끝 100%: 모바일 폰 ${list.length}개 ↔ PC (걸린 시간 ${hm((Date.now() - t4) / 1000)})`);
       const perfect = pair === list.length && !bad.length;
       if (!otherRun) ls('sumW', JSON.stringify({ ok: perfect, files: list.length, match: pair, at: Date.now() })); bothDraw();
@@ -628,13 +632,21 @@ async function verifyAll(){
 
 // ---------- 백업 목록·보기 ----------
 let backups = [];
+// Ver0.182: 백업은 날짜 폴더("2026년 11월 30일 13시 05분 연락처 백업")·오래된백업 폴더 안에도 있다 → [경로, 파일] 모두
+async function allJson(b){ const out = [];
+  for await (const [n, h] of b.entries()) {
+    if (h.kind === 'file' && /^연락처백업_.*\.json$/.test(n)) out.push([n, h]);
+    else if (h.kind === 'directory' && (/^\d{4}년 .*연락처 백업$/.test(n) || n === '오래된백업')) { try { for await (const [n2, h2] of h.entries()) if (h2.kind === 'file' && /^연락처백업_.*\.json$/.test(n2)) out.push([n + '/' + n2, h2]); } catch(e){} }
+  }
+  return out; }
+function putP(p){ return p.startsWith(PHOTO + '/') ? p : p.split('/').pop(); } // 모바일 폰에는 날짜 폴더 없이 이름만
 async function listBackups(){
   const e = $('#bkList'); if (!root) return;
   let b; try { if ((await root.queryPermission({mode:'readwrite'})) !== 'granted') return; b = await base(); } catch(x) { e.innerHTML = '<div class="sub">아직 보관한 백업이 없습니다.</div>'; return; }
   const l = [];
-  for await (const [n, h] of b.entries()) if (h.kind === 'file' && /^연락처백업_.*\.json$/.test(n)) { const f = await h.getFile(); l.push({ name: n, size: f.size, t: f.lastModified }); }
+  for (const [pth, h] of await allJson(b)) { const f = await h.getFile(); l.push({ name: pth.split('/').pop(), path: pth, size: f.size, t: f.lastModified }); }
   try { $('#bkCnt').textContent = `(${l.length}개)`; } catch(x){}
-  const st = n => (n.match(/\d{8}_\d{6}/) || [''])[0]; l.sort((x, y) => st(y.name).localeCompare(st(x.name)) || y.t - x.t); backups = l; if (nPick >= l.length) nPick = 0; for (const x of l.slice(0, 3)) bkHead(x.name).then(h => { x.head = h; if (!otherRun && h && h.devId) myDevAdd(h.devId); }); setTimeout(newDraw, 0); // Ver0.69: 만든 시각 순(최근 먼저)
+  const st = n => (n.match(/\d{8}_\d{6}/) || [''])[0]; l.sort((x, y) => st(y.name).localeCompare(st(x.name)) || y.t - x.t); backups = l; if (nPick >= l.length) nPick = 0; for (const x of l.slice(0, 3)) bkHead(x.path).then(h => { x.head = h; if (!otherRun && h && h.devId) myDevAdd(h.devId); }); setTimeout(newDraw, 0); // Ver0.69: 만든 시각 순(최근 먼저)
   e.innerHTML = backups.length ? backups.map((x, i) => `<div class="bk"><b style="flex:1">${esc(x.name)}</b><span class="sub">${mb(x.size)}</span>
     <button onclick="openBackup(${i})">보기</button><button class="pri" onclick="nPick=${i};newDraw();rTick&&rTick();$('#newCard').scrollIntoView()">${nPick === i ? '✔ 4번에서 보낼 백업' : '이것으로 보내기'}</button><button style="color:var(--red)" onclick="delBackup(${i})">지우기</button></div>`).join('')
     + `<div class="row">${backups.length > 3 ? `<button style="color:var(--red)" onclick="keepRecent(3)">최근 3개만 남기고 지우기 (${backups.length - 3}개 지움)</button>` : ''}<button onclick="cleanPhotos()">안 쓰는 사진 정리</button></div>` + '<div id="sMsg" class="sub"></div>'
@@ -670,17 +682,17 @@ async function newGo(){
     nStep(2, null, '② 새 모바일 폰 찾는 중 (같은 와이파이)…'); nBar(0, '지금 하는 일: 새 모바일 폰 찾기');
     try { await connect(); } catch(e) { nStep(2, false, '② 새 모바일 폰을 찾지 못했습니다: ' + esc(e.message)); nBar(0, `<span class="bad">✖ ${esc(e.message)}</span>`); return; }
     // Ver0.122: 기기 번호로 지금 쓰는 대표님 모바일 폰인지 알아보고, 3단계 확인을 거쳐야만 넣는다 (자동 없음)
-    const hj = await hello(PH, 3000) || {}; const bh = await bkHead(x.name);
+    const hj = await hello(PH, 3000) || {}; const bh = await bkHead(x.path);
     nStep(2, null, '② 연결됨: ' + esc(hj.name || PH) + ' · 3단계 확인을 기다리는 중'); nBar(0, '지금 하는 일: 넣기 전 3단계 확인 (확인하기 전에는 아무것도 보내지 않습니다)');
     const g = await guard3({ via: '와이파이 (' + PH + ')', name: hj.name || '', dev: hj.dev || '', bkDev: bh.devId || '', bkDevice: bh.device || '', bkName: x.name, count: x.count || 0 });
     if (!g) { nStep(2, false, '② 확인에서 멈췄습니다. 아무것도 보내거나 바꾸지 않았습니다'); nBar(0, '멈췄습니다.'); return; }
     nClean = g.clean;
     nStep(2, true, '② 연결됨: ' + esc(hj.name || PH) + ` (기기 번호 ${esc(devShort(hj.dev))}) · 3단계 확인 끝 · ${g.clean ? '지우고 덮어쓰기' : '덮어쓰기 (지우지 않음)'}`);
     // 보낼 파일: 백업 + 같이 만든 vcf·확인결과 + 그 백업이 쓰는 원본 사진(바이트 그대로)
-    const files = [x.name]; const stem = x.name.replace(/\.json$/, '');
+    const files = [x.path]; const stem = x.path.replace(/\.json$/, '');
     for (const suf of ['_글자만.vcf', '_확인결과.txt']) { try { await fileOf(stem + suf); files.push(stem + suf); } catch(e){} }
     nStep(4, null, '④ 보내기 준비: 백업이 쓰는 사진 찾는 중'); 
-    const d = JSON.parse(await (await fileOf(x.name)).text()); const shas = new Set();
+    const d = JSON.parse(await (await fileOf(x.path)).text()); const shas = new Set();
     for (const t of Object.values(d.tables || {})) for (const row of t) for (const v of Object.values(row)) if (typeof v === 'string' && v.startsWith('b:')) shas.add(v.split(':')[1]);
     for (const p of d.display_photos || []) shas.add(p.sha256);
     const pm = await photoMap(); let missing = 0;
@@ -690,7 +702,7 @@ async function newGo(){
       if (stop) break;
       try {
         const buf = await (await fileOf(p)).arrayBuffer(); const s = await sha(buf);
-        const r = await fetch(phone() + '/put?' + auth() + '&p=' + encodeURIComponent(p) + '&sha=' + s, { method: 'POST', body: buf, headers: { 'Content-Type': 'application/octet-stream' } });
+        const r = await fetch(phone() + '/put?' + auth() + '&p=' + encodeURIComponent(putP(p)) + '&sha=' + s, { method: 'POST', body: buf, headers: { 'Content-Type': 'application/octet-stream' } });
         const j = await r.json(); if (!j.ok) throw new Error(j.err || '실패');
       } catch(e) { bad.push(p + ': ' + e.message); }
       done++; const pc = done * 100 / files.length, el = (Date.now() - t0) / 1000, left = done > 5 ? Math.round(el * (files.length - done) / done / 60) : null;
@@ -726,7 +738,7 @@ async function photoMap(){
 async function openBackup(i){
   if (!await need()) return;
   const x = backups[i]; $('#viewCard').style.display = 'block'; $('#viewTitle').textContent = '연락처 보기: ' + x.name; $('#view').textContent = '읽는 중…';
-  const d = JSON.parse(await (await fileOf(x.name)).text());
+  const d = JSON.parse(await (await fileOf(x.path)).text());
   const raws = new Map();
   for (const r of d.tables.raw_contacts || []) raws.set(val(r._id), { id: val(r._id), ac: val(r.account_type) ? val(r.account_type) + ' ' + val(r.account_name) : '모바일 폰', name: '', phones: [], emails: [], notes: [], thumb: null, full: null });
   for (const r of d.tables.data || []) {
@@ -761,9 +773,9 @@ async function sendBackup(i){
   if (!await need()) return;
   const x = backups[i], m = $('#sMsg'); stop = false;
   try { m.textContent = '모바일 폰을 찾는 중…'; await connect(); } catch(e) { m.innerHTML = `<span class="bad">✖ ${esc(e.message)}</span>`; return; }
-  const files = [x.name]; const stem = x.name.replace(/\.json$/, '');
+  const files = [x.path]; const stem = x.path.replace(/\.json$/, '');
   for (const suf of ['_글자만.vcf', '_확인결과.txt']) { try { await fileOf(stem + suf); files.push(stem + suf); } catch(e){} }
-  const d = JSON.parse(await (await fileOf(x.name)).text()); const shas = new Set();
+  const d = JSON.parse(await (await fileOf(x.path)).text()); const shas = new Set();
   for (const t of Object.values(d.tables || {})) for (const row of t) for (const v of Object.values(row)) if (typeof v === 'string' && v.startsWith('b:')) shas.add(v.split(':')[1]);
   for (const p of d.display_photos || []) shas.add(p.sha256);
   const pm = await photoMap(); let missing = 0;
@@ -773,7 +785,7 @@ async function sendBackup(i){
     if (stop) break;
     try {
       const buf = await (await fileOf(p)).arrayBuffer(); const s = await sha(buf);
-      const r = await fetch(phone() + '/put?' + auth() + '&p=' + encodeURIComponent(p) + '&sha=' + s, { method: 'POST', body: buf, headers: { 'Content-Type': 'application/octet-stream' } });
+      const r = await fetch(phone() + '/put?' + auth() + '&p=' + encodeURIComponent(putP(p)) + '&sha=' + s, { method: 'POST', body: buf, headers: { 'Content-Type': 'application/octet-stream' } });
       const j = await r.json(); if (!j.ok) throw new Error(j.err || '실패');
     } catch(e) { bad.push(p + ': ' + e.message); }
     done++; m.textContent = `모바일 폰으로 보내는 중 ${done} / ${files.length}`;
@@ -951,7 +963,7 @@ function rTick(){
 }
 async function rAsk(){
   if (rRun || !U || !U.phone) return; const x = backups[nPick]; if (!x) return;
-  const bh = x.head || await bkHead(x.name);
+  const bh = x.head || await bkHead(x.path);
   const g = await guard3({ via: 'USB 선', name: U.devModel || U.phone, dev: U.dev || '', bkDev: bh.devId || '', bkDevice: bh.device || '', bkName: x.name, count: 0 });
   if (!g) { rStep('r3', false, '③ 확인에서 멈췄습니다. 아무것도 보내거나 바꾸지 않았습니다'); return; }
   rGo(g.clean);
@@ -961,9 +973,9 @@ async function rGo(clean){
   rRun = { t0: Date.now(), name: x.name };
   try {
     rStep('r3', true, `③ 3단계 확인 끝 · ${clean ? '지우고 덮어쓰기' : '덮어쓰기 (지우지 않음)'}로 되살리기 시작함`); rStep('r4', null, '④ 보낼 파일 고르는 중 (백업 + 그 백업이 쓰는 원본 사진)…');
-    const files = [x.name]; const stem = x.name.replace(/\.json$/, '');
+    const files = [x.path]; const stem = x.path.replace(/\.json$/, '');
     for (const suf of ['_글자만.vcf', '_확인결과.txt']) { try { await fileOf(stem + suf); files.push(stem + suf); } catch(e){} }
-    const d = JSON.parse(await (await fileOf(x.name)).text()); const shas = new Set();
+    const d = JSON.parse(await (await fileOf(x.path)).text()); const shas = new Set();
     for (const t of Object.values(d.tables || {})) for (const row of t) for (const v of Object.values(row)) if (typeof v === 'string' && v.startsWith('b:')) shas.add(v.split(':')[1]);
     for (const p of d.display_photos || []) shas.add(p.sha256);
     const pm = await photoMap(); for (const s of shas) { const h = pm.get(s); if (h) files.push(PHOTO + '/' + h.name); }
@@ -990,20 +1002,22 @@ usbTick(); setInterval(usbTick, 2000);
 
 // ---------- Ver0.69: PC 보관 폴더의 백업 지우기 ----------
 // 그 백업 파일(.json)과 같이 만든 _글자만.vcf, _확인결과.txt 만 지운다. 사진원본 파일은 여러 백업이 같이 쓰므로 지우지 않는다. 마지막 하나는 남긴다.
-async function removeOne(name){
-  const b = await base(); const stem = name.replace(/\.json$/, '');
-  for (const n of [name, stem + '_글자만.vcf', stem + '_확인결과.txt']) { try { await b.removeEntry(n); } catch(e){} }
+async function removeOne(path){
+  const b = await base(); const k = path.lastIndexOf('/'); const dir = k < 0 ? '' : path.slice(0, k), name = path.slice(k + 1), stem = name.replace(/\.json$/, '');
+  if (/^\d{4}년 .*연락처 백업$/.test(dir)) { try { await b.removeEntry(dir, { recursive: true }); } catch(e){} return; } // Ver0.182: 날짜 폴더는 통째로 (안의 사진은 복사본)
+  const d = dir ? await dirOf(dir) : b;
+  for (const n of [name, stem + '_글자만.vcf', stem + '_확인결과.txt']) { try { await d.removeEntry(n); } catch(e){} }
 }
 async function delBackup(i){
   if (!await need()) return; const x = backups[i]; if (!x) return;
   if (backups.length <= 1) return alert('마지막 백업 하나는 지울 수 없습니다. 새 백업을 받은 뒤에 지워 주세요.');
   if (!confirm(`이 백업을 PC에서 지웁니다.\n${x.name}\n\n같이 만든 글자만 vcf와 확인결과 txt도 지웁니다. 원본 사진 파일은 다른 백업이 함께 쓰므로 그대로 둡니다. 모바일 폰에 있는 백업과 연락처는 건드리지 않습니다.\n\n지울까요?`)) return;
-  await removeOne(x.name); await listBackups();
+  await removeOne(x.path); await listBackups();
 }
 async function keepRecent(k){
   if (!await need()) return; const del = backups.slice(k); if (!del.length) return;
   if (!confirm(`가장 최근 백업 ${k}개만 남기고, 오래된 백업 ${del.length}개를 PC에서 지웁니다.\n남는 것: ${backups.slice(0, k).map(x => x.name).join(', ')}\n\n원본 사진 파일은 그대로 둡니다. 모바일 폰 쪽은 건드리지 않습니다. 지울까요?`)) return;
-  for (const x of del) await removeOne(x.name);
+  for (const x of del) await removeOne(x.path);
   await listBackups();
 }
 
@@ -1012,8 +1026,7 @@ async function cleanPhotos(){
   if (!await need()) return; const msg = $('#sMsg') || $('#bkList');
   const used = new Set(); let b; try { b = await base(); } catch(e) { return alert('보관 폴더 안에 백업이 없습니다.'); }
   msg.textContent = '백업들이 쓰는 사진을 모으는 중…';
-  for await (const [n, h] of b.entries()) {
-    if (h.kind !== 'file' || !/^연락처백업_.*\.json$/.test(n)) continue;
+  for (const [n, h] of await allJson(b)) { // Ver0.182: 날짜 폴더·오래된백업 안 백업이 쓰는 사진도 지우지 않는다
     let d; try { d = JSON.parse(await (await h.getFile()).text()); } catch(e) { msg.textContent = ''; return alert('백업 파일을 읽지 못해 정리를 멈췄습니다(아무것도 지우지 않음): ' + n); }
     for (const t of Object.values(d.tables || {})) for (const row of t) for (const v of Object.values(row)) if (typeof v === 'string' && v.startsWith('b:')) used.add(v.split(':')[1]);
     for (const x of d.display_photos || []) used.add(x.sha256);

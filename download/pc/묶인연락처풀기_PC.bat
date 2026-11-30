@@ -117,6 +117,96 @@ $finder = {
   function WTxt($p, $t, $enc) { $hid = $false; try { if ([IO.File]::Exists($p)) { $a0 = [IO.File]::GetAttributes($p); if ($a0 -band [IO.FileAttributes]::Hidden) { $hid = $true; [IO.File]::SetAttributes($p, $a0 -band (-bnot [IO.FileAttributes]::Hidden)) } } } catch { }
     if ($enc) { [IO.File]::WriteAllText($p, $t, $enc) } else { [IO.File]::WriteAllText($p, $t) }
     if ($hid -or [IO.Path]::GetFileName($p).StartsWith('.')) { try { [IO.File]::SetAttributes($p, [IO.File]::GetAttributes($p) -bor [IO.FileAttributes]::Hidden) } catch { } } }
+  # Ver0.181~0.182 (대표님 지시: 새 모바일 폰으로 옮기기를 아주 단순하게): 보관 폴더를 열면 날짜 폴더만 보이게 정리한다. 지우는 것은 없다(옮기기·복사만).
+  #  · 연락처 전체 백업(연락처백업_…)은 백업마다 "2026년 11월 30일 13시 05분 연락처 백업" 폴더 하나로. 그 백업이 쓰는 사진 원본도 폴더 안 사진원본에 바이트 그대로 복사 →
+  #    이 폴더 하나만 새 모바일 폰에 끌어다 놓으면 된다.
+  #  · 시험하던 때(2026-12-01 전) 백업은 처음 것과 마지막 것만 날짜 폴더로, 그 사이 것은 오래된백업 폴더로.
+  #  · 일부만 떠 둔 백업(바뀐연락처백업, 메신저지우기전)은 "작은 백업 (되돌리기용)" 폴더로.
+  #  · 옮긴 것은 .이름바꾸기.txt 에 "원래 이름 → 새 자리"로 적어, 다음 USB·와이파이 백업이 다시 받지 않게 한다.
+  #  $deep: 사진 원본 복사까지 (뒤에서 도는 받기 작업에서만. 창이 부르는 /arch 는 옮기기만)
+  function DName($ts) { return "$($ts.Substring(0,4))년 $($ts.Substring(4,2))월 $($ts.Substring(6,2))일 $($ts.Substring(9,2))시 $($ts.Substring(11,2))분 연락처 백업" }
+  function Arch($B, $deep) {
+    $mv = 0
+    try {
+      if (-not [IO.Directory]::Exists($B)) { return 0 }
+      $mapF = [IO.Path]::Combine($B, '.이름바꾸기.txt'); $map = [ordered]@{}
+      if ([IO.File]::Exists($mapF)) { foreach ($x in [IO.File]::ReadAllLines($mapF, [Text.Encoding]::UTF8)) { $a = $x.Split("`t"); if ($a.Count -ge 2 -and $a[0] -and $a[1]) { $map[$a[0]] = $a[1] } } }
+      $rev = @{}; foreach ($k in $map.Keys) { $rev[$map[$k]] = $k }
+      $kinds = @{}
+      foreach ($f in @([IO.Directory]::GetFiles($B))) {
+        $nm = [IO.Path]::GetFileName($f)
+        if ($nm.StartsWith('.') -or $nm.StartsWith('_')) { continue }
+        $m = [regex]::Match($nm, '^(.+?)_(\d{8}_\d{6})')
+        if (-not $m.Success) { continue }
+        $kd = $m.Groups[1].Value; $ts = $m.Groups[2].Value
+        if (-not $kinds.ContainsKey($kd)) { $kinds[$kd] = @{} }
+        if (-not $kinds[$kd].ContainsKey($ts)) { $kinds[$kd][$ts] = New-Object System.Collections.ArrayList }
+        [void]$kinds[$kd][$ts].Add($nm)
+      }
+      $plan = New-Object System.Collections.ArrayList   # @(파일이름, 옮길 폴더)
+      foreach ($kd in @($kinds.Keys)) {
+        $full = $kd.StartsWith('연락처백업')
+        $tss = @($kinds[$kd].Keys | Sort-Object)
+        # 시험하던 때(12월 1일 전) 것 중 처음·마지막만 남긴다 (이미 날짜 폴더로 옮긴 것은 맨 위에 없으므로 여기서 다시 세지 않음)
+        $test = @($tss | Where-Object { $_ -lt '20261201_000000' })
+        $all = @($kinds[$kd].Keys)
+        foreach ($ts in $tss) {
+          $isMid = $test.Count -gt 2 -and $ts -lt '20261201_000000' -and $ts -ne $test[0] -and $ts -ne $test[$test.Count - 1]
+          $to = $(if (-not $full) { '작은 백업 (되돌리기용)' } elseif ($isMid) { '오래된백업' } else { DName $ts })
+          foreach ($nm in $kinds[$kd][$ts]) { [void]$plan.Add(@($nm, $to)) }
+        }
+      }
+      foreach ($pl in $plan) {
+        $nm = $pl[0]; $sub = $pl[1]
+        try {
+          $od = [IO.Path]::Combine($B, $sub); [void][IO.Directory]::CreateDirectory($od)
+          $from = [IO.Path]::Combine($B, $nm); $to = [IO.Path]::Combine($od, $nm)
+          if ([IO.File]::Exists($to)) { if ((New-Object IO.FileInfo($to)).Length -eq (New-Object IO.FileInfo($from)).Length) { [IO.File]::Delete($from) } else { continue } }
+          else { [IO.File]::Move($from, $to) }
+          $orig = $(if ($rev.ContainsKey($nm)) { $rev[$nm] } else { $nm })
+          $map[$orig] = $sub + '\' + $nm; $mv++
+        } catch { }
+      }
+      if ($mv -gt 0) {
+        $sb = New-Object Text.StringBuilder; foreach ($k in $map.Keys) { [void]$sb.Append($k).Append("`t").Append($map[$k]).Append("`n") }
+        WTxt $mapF $sb.ToString() (New-Object Text.UTF8Encoding($false))
+        try { [IO.File]::AppendAllText([IO.Path]::Combine($B, '.오류기록.txt'), (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + "`t정리`t백업 파일 ${mv}개를 날짜 폴더·오래된백업·작은 백업 폴더로 옮김 (지운 것 없음)`r`n", (New-Object Text.UTF8Encoding($true))) } catch { }
+      }
+      # 맨 위 사진원본·안내 파일(_기기번호 등)은 숨긴다 → 폴더를 열면 날짜 폴더만 보인다. (USB·와이파이 받기는 그대로 씀)
+      $ph = [IO.Path]::Combine($B, '사진원본'); if ([IO.Directory]::Exists($ph)) { try { $di = New-Object IO.DirectoryInfo($ph); if (-not ($di.Attributes -band [IO.FileAttributes]::Hidden)) { $di.Attributes = $di.Attributes -bor [IO.FileAttributes]::Hidden } } catch { } }
+      foreach ($f in @([IO.Directory]::GetFiles($B))) { $nm = [IO.Path]::GetFileName($f); if ($nm.StartsWith('_') -or $nm.StartsWith('.') -or $nm -eq '설정_보관.json') { try { $a0 = [IO.File]::GetAttributes($f); if (-not ($a0 -band [IO.FileAttributes]::Hidden)) { [IO.File]::SetAttributes($f, $a0 -bor [IO.FileAttributes]::Hidden) } } catch { } } }
+      $tq = [IO.Path]::Combine($B, '.받는중'); if ([IO.Directory]::Exists($tq) -and @([IO.Directory]::GetFileSystemEntries($tq)).Count -eq 0) { try { [IO.Directory]::Delete($tq) } catch { } }
+      if ($deep) { foreach ($dd in @([IO.Directory]::GetDirectories($B))) { if ([IO.Path]::GetFileName($dd) -match '^\d{4}년 .*연락처 백업$') { try { $null = FillPh $B $dd } catch { } } } }
+    } catch { }
+    return $mv
+  }
+  # 날짜 폴더 안 백업(.json)이 쓰는 사진 원본을 그 폴더의 사진원본 안에 바이트 그대로 복사한다 (크기와 이름의 지문값으로 확인). 다 되면 숨은 표시 파일 .사진다채움
+  function FillPh($B, $dd) {
+    $mk = [IO.Path]::Combine($dd, '.사진다채움'); $src = [IO.Path]::Combine($B, '사진원본')
+    $nowN = 0; try { $nowN = @([IO.Directory]::GetFiles($src)).Count } catch { }
+    if ([IO.File]::Exists($mk)) { $a0 = ([IO.File]::ReadAllText($mk)).Split("`t"); if ($a0.Count -lt 3 -or $a0[1] -eq '0' -or $a0[2] -eq "$nowN") { return 0 } }   # 다 채웠거나, 그 뒤로 사진원본이 늘지 않았으면 다시 읽지 않는다
+    $need = @{}
+    foreach ($j in @([IO.Directory]::GetFiles($dd, '*.json'))) {
+      $sr = New-Object IO.StreamReader($j, [Text.Encoding]::UTF8, $true, 1048576)
+      try { $buf = New-Object char[] 4194304; $tail = ''
+        while (($n = $sr.Read($buf, 0, $buf.Length)) -gt 0) { $t = $tail + [string]::new($buf, 0, $n)
+          foreach ($m in [regex]::Matches($t, '(?:"b:|"sha256"\s*:\s*")([0-9a-f]{64})')) { $need[$m.Groups[1].Value] = 1 }   # 백업 JSON은 사진을 지문값(b:… , display_photos sha256)으로 적는다
+          $tail = $(if ($t.Length -gt 300) { $t.Substring($t.Length - 300) } else { $t }) }
+      } finally { $sr.Close() }
+    }
+    $dp = [IO.Path]::Combine($dd, '사진원본'); $c = 0; $miss = 0
+    $byS = @{}; if ([IO.Directory]::Exists($src)) { foreach ($f in [IO.Directory]::EnumerateFiles($src)) { $fn = [IO.Path]::GetFileName($f); if ($fn.Length -ge 64) { $byS[$fn.Substring(0, 64)] = $fn } } }
+    if ($need.Count) { [void][IO.Directory]::CreateDirectory($dp) }
+    foreach ($sh in $need.Keys) {
+      if (-not $byS.ContainsKey($sh)) { $miss++; continue }
+      $nm = $byS[$sh]; $s = [IO.Path]::Combine($src, $nm); $t = [IO.Path]::Combine($dp, $nm)
+      $ls = (New-Object IO.FileInfo($s)).Length
+      if ([IO.File]::Exists($t) -and (New-Object IO.FileInfo($t)).Length -eq $ls) { continue }
+      try { [IO.File]::Copy($s, $t, $true); if ((New-Object IO.FileInfo($t)).Length -eq $ls) { $c++ } else { $miss++ } } catch { $miss++ }
+    }
+    try { if ([IO.File]::Exists($mk)) { [IO.File]::SetAttributes($mk, 'Normal') }; [IO.File]::WriteAllText($mk, "$($need.Count)`t$miss`t$nowN"); [IO.File]::SetAttributes($mk, 'Hidden') } catch { }   # 사진 수, 못 찾은 수, 그때 사진원본 수
+    return $c
+  }
   function Tidy($B) {
     $n = 0
     try {
@@ -137,6 +227,7 @@ $finder = {
           $n++
         } catch { }
       }
+      try { $null = Arch $B $true } catch { }   # Ver0.181~0.182
       # 프로그램이 쓰는 안내 파일(.받은목록 등 점으로 시작)은 숨김으로 둔다. 폴더를 열면 백업 파일과 사진원본 폴더만 보이게
       foreach ($f in @([IO.Directory]::GetFiles($B))) { if ([IO.Path]::GetFileName($f).StartsWith('.')) { try { $a0 = [IO.File]::GetAttributes($f); if (-not ($a0 -band [IO.FileAttributes]::Hidden)) { [IO.File]::SetAttributes($f, $a0 -bor [IO.FileAttributes]::Hidden) } } catch { } } }
       if ($n -gt 0) { try { [IO.File]::AppendAllText([IO.Path]::Combine($B, '.오류기록.txt'), (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + "`t정리`t맨 위에 섞여 있던 사진 ${n}개를 사진원본 폴더로 정리 (지문값 확인)`r`n", (New-Object Text.UTF8Encoding($true))) } catch { } }
@@ -196,6 +287,7 @@ $copy = {
   $S = @{ seen = 0; skip = 0; n = 0; bad = 0; miss = 0; bytes = 0; t0 = [DateTime]::Now; stop = $false; at = [DateTime]::MinValue; files = (New-Object System.Collections.ArrayList); resumed = $done.Count; ph = 'walk'; d = 0; tot = 0; yieldSec = 0; cpu = @{}; cpuAt = [DateTime]::MinValue }
   $mw = $null
   $S.tidy = 0; try { St @{ busy = $true; phase = 'walk'; done = 0; total = 1; msg = '보관 폴더 정리 중 (맨 위에 섞인 사진 → 사진원본)…' }; $S.tidy = Tidy $dst } catch { }
+  try { $ren = @{}; $rf0 = JP $dst '.이름바꾸기.txt'; if (Ex $rf0) { foreach ($x in [IO.File]::ReadAllLines($rf0, [Text.Encoding]::UTF8)) { $a = $x.Split("`t"); if ($a.Count -ge 2 -and $a[0] -and $a[1]) { $ren[$a[0]] = $a[1] } } } } catch { }   # Ver0.181: 정리로 옮긴 것도
   $S.why = New-Object System.Collections.ArrayList; $S.rootN = -1; $S.gn = 0
   # ---------- Ver0.166: 양보 (다른 USB 복사가 돌고 있으면 쉬기) ----------
   function Other {
@@ -377,7 +469,7 @@ $copy = {
           elseif ((Sha $p) -eq $e.sha) { $mw.WriteLine("$($e.rel)`t$($e.size)"); $done[$e.rel] = $e.size; $ok = $true }
         } else { $ok = (LocalSha $e.rel $p $e.size) -eq $e.sha }
       }
-      if (-not $ok -and $ren.ContainsKey($e.rel)) { $alt = $ren[$e.rel]; if ($loc.ContainsKey($alt) -and $loc[$alt] -eq $e.size) { $ok = (LocalSha $alt (JP $dst $alt) $e.size) -eq $e.sha } }   # Ver0.168: 이름을 붙여 둔 백업
+      if (-not $ok -and $ren.ContainsKey($e.rel)) { $alt = $ren[$e.rel]; $ap = JP $dst $alt; if ((Ex $ap) -and (FLen $ap) -eq $e.size) { $ok = (LocalSha $alt $ap $e.size) -eq $e.sha } }   # Ver0.182: 날짜 폴더로 옮긴 것도   # Ver0.168: 이름을 붙여 둔 백업
       if (-not $ok) { [void]$need.Add($e) }
       if (Ex (JP $T '.stop')) { $S.stop = $true; return $true }
     }
@@ -557,9 +649,11 @@ $wsync = {
   $list = $hc.GetStringAsync("http://$addr/list?t=$tok").Result | ConvertFrom-Json
   $B = Join-Path $root '묶인연락처풀기'; New-Item -ItemType Directory -Force -Path (Join-Path $B '사진원본') | Out-Null
   try { $null = Tidy $B } catch { }   # Ver0.177
+  $wren = @{}; try { $rf0 = Join-Path $B '.이름바꾸기.txt'; if (Test-Path -LiteralPath $rf0) { foreach ($x in [IO.File]::ReadAllLines($rf0, [Text.Encoding]::UTF8)) { $a = $x.Split("`t"); if ($a.Count -ge 2 -and $a[0] -and $a[1]) { $wren[$a[0]] = $a[1] } } } } catch { }   # Ver0.181
   $need = @(); $n = 0; $seenP = @{}
   foreach ($f in $list) { if ($seenP[$f.p]) { continue }; $seenP[$f.p] = 1; $n++
     $lp = Join-Path $B ($f.p -replace '/', '\'); $ok = $false
+    if (-not (Test-Path -LiteralPath $lp) -and $f.p -notmatch '/' -and $wren.ContainsKey($f.p)) { $lp = Join-Path $B $wren[$f.p] }   # Ver0.181: 오래된백업으로 옮겼거나 이름을 붙인 백업
     if (Test-Path -LiteralPath $lp) { $fi = Get-Item -LiteralPath $lp; if ($fi.Length -eq [int64]$f.size) { $nm = [IO.Path]::GetFileName($lp); if ($nm.Length -ge 64 -and $nm.Substring(0, 64) -match '^[0-9a-f]{64}$') { $ok = $nm.Substring(0, 64) -eq $f.sha } else { $ok = (Get-FileHash -LiteralPath $lp -Algorithm SHA256).Hash.ToLower() -eq $f.sha } } }
     if (-not $ok) { $need += $f }
     if ($n % 500 -eq 0) { St @{ busy = $true; addr = $addr; phone = $h.name; done = 0; total = $list.Count; msg = "PC에 이미 있는 것 확인 중 $n / $($list.Count)" } } }
@@ -802,7 +896,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.180'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.182'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
@@ -852,6 +946,7 @@ while ($L.IsListening) {
         $autoN = 6   # Ver0.166: 되살리기(PC → 모바일 폰) 중인 연결에서는 저절로 받지 않는다
         Reply $ctx @{ ok = $true }
       } else { Reply $ctx @{ ok = $false; err = '다른 일(백업)을 하는 중입니다. 끝나면 다시 눌러 주세요' } }
+    } elseif ($path -eq '/arch') { $an = 0; foreach ($rt in @((Target))) { try { $an += Arch (JP $rt '묶인연락처풀기') $false } catch { } }; try { $wc = Get-Content $wf -Raw -Encoding UTF8 | ConvertFrom-Json; if ($wc.root -and $wc.root -ne (Target)) { $an += Arch (JP $wc.root '묶인연락처풀기') $false } } catch { }; Reply $ctx @{ ok = $true; moved = $an }   # Ver0.181
     } elseif ($path -eq '/wpause') { $script:wPause = ($ctx.Request.Url.Query -match 'on=1'); Reply $ctx @{ ok = $true; wPause = $script:wPause }   # Ver0.179
     } elseif ($path -eq '/wifi') {
       # Ver0.112: 이 PC가 붙은 와이파이(이름·세기·대역·채널)와 주변 와이파이(이름별 가장 센 것, 센 순서)
