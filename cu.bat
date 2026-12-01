@@ -9,7 +9,7 @@ if /i "%~1"=="/debug" (powershell -NoProfile -ExecutionPolicy Bypass -NoExit -Co
 powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "$s=[IO.File]::ReadAllText($env:SELF,[Text.Encoding]::UTF8); $m='#=='+'PS=='; iex $s.Substring($s.LastIndexOf($m)+$m.Length)"
 exit /b
 #==PS==
-$ErrorActionPreference = 'SilentlyContinue'; $DBG = ($env:BG -eq '/debug'); if ($DBG) { $ErrorActionPreference = 'Continue'; Write-Host '묶인 연락처 풀기 PC 실행기 점검 (Ver0.192)' }
+$ErrorActionPreference = 'SilentlyContinue'; $DBG = ($env:BG -eq '/debug'); if ($DBG) { $ErrorActionPreference = 'Continue'; Write-Host '묶인 연락처 풀기 PC 실행기 점검 (Ver0.200)' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $D = Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC'
 New-Item -ItemType Directory -Force -Path $D | Out-Null
@@ -65,10 +65,14 @@ try {
   $sfx = Join-Path $D 'usb_status.json'; $busy = $false
   if ((Test-Path $sfx) -and ((Get-Date) - (Get-Item $sfx).LastWriteTime).TotalMinutes -lt 2) { $busy = [bool]((Get-Content $sfx -Raw -Encoding UTF8 | ConvertFrom-Json).busy) }
   $wfx = Join-Path $D 'wifi_status.json'; if ((Test-Path $wfx) -and ((Get-Date) - (Get-Item $wfx).LastWriteTime).TotalMinutes -lt 5) { if ([bool]((Get-Content $wfx -Raw -Encoding UTF8 | ConvertFrom-Json).busy)) { $busy = $true } }   # Ver0.118: 창 없이 와이파이로 받는 중이면 끊지 않는다
-  if (-not $busy) { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*HELP==*' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force } }
+  # Ver0.200 (점검: 업데이트 뒤 새 도우미가 15~90초 만에 꺼짐): 새 판 도우미가 이미 대답하고 있으면 끄지도, 하나 더 켜지도 않는다
+  $alive = $null; try { $alive = Invoke-RestMethod -Uri ('http://localhost:8766/ping?t=' + [DateTime]::Now.Ticks) -TimeoutSec 3 } catch { }
+  $script:keepHelper = [bool]($alive -and $alive.ok -and (-not $j -or "$($alive.ver)" -eq "$($j.pc)"))
+  if ($DBG) { Write-Host ('도우미: ' + $(if ($alive) { 'Ver' + $alive.ver + ' 대답함' } else { '대답 없음' }) + $(if ($script:keepHelper) { ' → 그대로 둠' } else { ' → 새로 켬' })) }
+  if (-not $busy -and -not $script:keepHelper) { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*HELP==*' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force } }
 } catch { }
 $hc = "`$s=[IO.File]::ReadAllText('$bat',[Text.Encoding]::UTF8); `$m='#=='+'HELP=='; iex `$s.Substring(`$s.LastIndexOf(`$m)+`$m.Length)"
-Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-Command',$hc)
+if (-not $script:keepHelper) { Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-Command',$hc) }
 if ($DBG) { Write-Host '도우미를 켰습니다. 이 창을 사진으로 찍어 보내 주세요.'; return }
 exit
 #==HELP==
@@ -79,7 +83,7 @@ $D = Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC'
 # 복사는 모바일 폰 Download\묶인연락처풀기 → 보관 위치\묶인연락처풀기 로, PC에 없거나 크기가 다른 파일만. 모바일 폰 쪽은 읽기만 한다.
 $L = New-Object Net.HttpListener
 $L.Prefixes.Add('http://localhost:8766/')
-try { $L.Start() } catch { exit }   # 이미 다른 창에서 도우미가 돌고 있으면 그것을 쓴다
+$lsOk = $false; for ($lk = 0; $lk -lt 15 -and -not $lsOk; $lk++) { try { $L.Start(); $lsOk = $true } catch { try { $pg = Invoke-RestMethod -Uri 'http://localhost:8766/ping' -TimeoutSec 2; if ($pg.ok) { exit } } catch { }; Start-Sleep -Seconds 1; $L = New-Object Net.HttpListener; $L.Prefixes.Add('http://localhost:8766/') } }; if (-not $lsOk) { exit }   # Ver0.200: 옛 도우미가 막 꺼지는 중이면 15초까지 기다렸다 켠다. 새 판 도우미가 이미 대답하면 그것을 쓴다
 # Ver0.118: 알림 영역(작업 표시줄 오른쪽 아래 ^ 안) 아이콘. 창을 X로 닫아도 여기서 계속 돌며 와이파이 자동 백업을 한다
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $ni = New-Object System.Windows.Forms.NotifyIcon
@@ -975,8 +979,10 @@ $updAt = [DateTime]::Now.AddMinutes(-28)
 $myHash = ''; try { $myHash = (Get-FileHash (Join-Path $D '묶인연락처풀기_PC.bat') -Algorithm SHA256).Hash.ToLower() } catch { }
 function SelfRestart {
   $bat = Join-Path $D '묶인연락처풀기_PC.bat'
-  $ni.Visible = $false; try { $L.Stop() } catch { }
-  Start-Process -FilePath $bat -ArgumentList '/bg' -WindowStyle Hidden
+  $ni.Visible = $false; try { $L.Stop(); $L.Close() } catch { }
+  # Ver0.200: 실행기를 거치지 않고 새 도우미를 바로 켠다 (실행기를 거치면 그 사이 다른 실행기가 새 도우미를 끄는 일이 있었음)
+  $hc2 = "`$s=[IO.File]::ReadAllText('$bat',[Text.Encoding]::UTF8); `$m='#=='+'HELP=='; iex `$s.Substring(`$s.LastIndexOf(`$m)+`$m.Length)"
+  Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-Command',$hc2)
   [Environment]::Exit(0)
 }
 # Ver0.180 (대표님: 아이콘 그림 위에 무엇인지 글자로): 새 아이콘 파일을 받아 바탕화면·시작 메뉴 바로가기와 알림 영역 아이콘을 바꾼다 (그림은 그대로, 글자만 더함)
@@ -1037,7 +1043,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 600) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.199'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.200'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
@@ -1189,6 +1195,11 @@ while ($L.IsListening) {
         try { if ($j.batSha -and ((Get-FileHash $bat -Algorithm SHA256).Hash.ToLower() -ne "$($j.batSha)".ToLower())) { $tb = "$bat.new"; Invoke-WebRequest -Uri ($base + 'download/pc/' + [Uri]::EscapeDataString('묶인연락처풀기_PC.bat') + '?t=' + [DateTime]::Now.Ticks) -OutFile $tb -UseBasicParsing -TimeoutSec 60; if ((Get-FileHash $tb -Algorithm SHA256).Hash.ToLower() -eq "$($j.batSha)".ToLower()) { Move-Item -Force $tb $bat; $o.bat = $true } else { Remove-Item $tb -Force } } } catch { }
       }
       Reply $ctx $o
+    } elseif ($path -eq '/killjob') {   # Ver0.200: 멈춘(또는 도는) 2번 자동 백업을 바로 끝낸다. 5번 보내기는 끝내지 않는다. 받은 것은 PC에 남고 다음에 이어서 한다
+      $ph0 = ''; try { $ph0 = (Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json).phase } catch { }
+      if ($job -and $job.State -eq 'Running' -and $ph0 -ne 'send') { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null; $autoN = 6; try { [IO.File]::WriteAllText($sf, (@{ busy = $false; last = @{ ok = $false; resume = $true; stopped = $true; msg = '5번 되살리기를 먼저 하려고 자동 백업을 멈췄습니다. 받은 것은 PC에 남았고, 다음에 이어서 합니다' } } | ConvertTo-Json -Compress -Depth 4), [Text.Encoding]::UTF8) } catch { } }
+      Reply $ctx @{ ok = $true }
+    } elseif ($path -eq '/ping') { Reply $ctx @{ ok = $true; ver = '0.200'; pid = $PID }   # Ver0.200: 실행기가 새 판 도우미가 살아 있는지 묻는다
     } elseif ($path -eq '/restart') {
       # Ver0.166: [업데이트] 뒤 PC 도우미도 새 판으로 다시 켠다 (받는 중이면 하지 않음)
       if (($job -and $job.State -eq 'Running') -or ($wjob -and $wjob.State -eq 'Running')) { Reply $ctx @{ ok = $false; busy = $true } } else { Reply $ctx @{ ok = $true }; Start-Sleep -Milliseconds 300; SelfRestart }

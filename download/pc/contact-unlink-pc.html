@@ -133,7 +133,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.199';
+const VER = '0.200';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -203,7 +203,7 @@ async function regrant(){ if (root && (await root.requestPermission({mode:'readw
 async function showRoot(){
   $('#rootName').textContent = root ? '보관 폴더: ' + (pathOf() || root.name + ' (전체 경로를 찾는 중…)') : '아직 고르지 않았습니다';
   let p = 'granted'; try { p = root ? await root.queryPermission({mode:'readwrite'}) : 'granted'; } catch(e){}
-  $('#regrant').style.display = root && p !== 'granted' ? '' : 'none'; $('#regrantQ').style.display = $('#regrant').style.display;
+  $('#regrant').style.display = root && p !== 'granted' && !window.HWok ? '' : 'none'; // Ver0.200: PC 도우미가 읽고 쓰면 허락 단추를 보이지 않는다 (허락 창이 되풀이되지 않게) $('#regrantQ').style.display = $('#regrant').style.display;
 }
 async function needRead(){ if (helpRead()) return true; try { return await need(); } catch(e) { return false; } } // Ver0.197: 읽기만 하는 일(5번·4번 되살리기)은 PC 도우미가 읽으므로 허락을 묻지 않는다
 async function need(){
@@ -535,7 +535,7 @@ function pairDraw(j){ pcWifi(); const e = $('#pairSt'); if (!e) return; const on
   // Ver0.103: ① 짝 ② 연결 ③ 보관 폴더(지난번 그대로) 불을 차례로. 그 아래 받기 단계(①~⑤)와 막대 그래프
   e.innerHTML = row(on && (!j || j.known !== false), on ? (j && j.known === false ? '① 짝 안 맺음: 모바일 폰이 이 PC를 잊었습니다. 번호 6자리를 한 번 더 묻습니다' : '① 짝 맺음: 이 PC와 모바일 폰 (번호 다시 안 물음)') : '① 짝 안 맺음: 모바일 폰을 처음 찾으면 번호 6자리를 한 번 묻습니다')
     + row(live, (live ? `② 모바일 폰과 연결됨: ${esc(j.name || '')} (Ver${esc(j.ver || '')})` : (on ? '② 모바일 폰과 연결 안 됨: 모바일 폰에서 앱을 켜 두면 저절로 찾습니다 (같은 와이파이)' : '② 모바일 폰과 연결 안 됨')) + wifiTxt(live ? j.wifi : null))
-    + (viaHelper() ? row(true, `③ 보관 폴더: <code style="user-select:all;word-break:break-all">${esc(pathOf())}</code> · PC 도우미가 직접 씁니다 (허락 필요 없음) <button onclick="regrant()" style="font-size:12px;padding:2px 8px" data-tip="보관 폴더 쓰기는 PC 도우미가 맡아서 이 창은 허락이 없어도 됩니다. 아래 '보관된 백업 목록'과 '보관 폴더 확인'을 이 창에서 보고 싶을 때만 누르세요. 안 눌러도 백업은 그대로 됩니다.">목록 보기 허락 (안 해도 됨)</button>`) : row(!!(root && rootOk), root ? (rootOk ? `③ 보관 폴더 (지난번 그대로): ${pathOf() ? `<code style="user-select:all;word-break:break-all">${esc(pathOf())}</code>` : `"${esc(root.name)}" (전체 경로를 찾는 중…)`}` : `③ 보관 폴더 ${pathOf() ? `<code style="word-break:break-all">${esc(pathOf())}</code>` : `"${esc(root.name)}"`}: 브라우저가 다시 허락을 묻습니다 <button class="pri" onclick="regrant()" data-tip="브라우저 보안 때문에 PC판 창을 새로 열면 보관 폴더에 쓰기를 다시 묻습니다. 허락 창에서 [방문할 때마다 허용]을 고르면 다음부터 묻지 않습니다. 허락하지 않아도 PC 도우미가 창 없이(허락 없이) 와이파이 백업을 계속합니다.">허락하기</button> <button onclick="alert(this.title)" data-tip="브라우저 보안 때문에 PC판 창을 새로 열면 보관 폴더에 쓰기를 다시 묻습니다. 허락 창에서 [방문할 때마다 허용]을 고르면 다음부터 묻지 않습니다. 허락하지 않아도 PC 도우미가 창 없이(허락 없이) 와이파이 백업을 계속합니다.">? 설명</button> <span class="sub">(PC 도우미가 켜지면 허락 없이 저절로 받습니다)</span>`) : '③ 보관 폴더: 아직 고르지 않았습니다. 위 1번에서 한 번만 고르면 다음부터 기억합니다')); }
+    + (viaHelper() ? row(true, `③ 보관 폴더: <code style="user-select:all;word-break:break-all">${esc(pathOf())}</code> · PC 도우미가 직접 읽고 씁니다 (허락 필요 없음)`) : row(!!(root && rootOk), root ? (rootOk ? `③ 보관 폴더 (지난번 그대로): ${pathOf() ? `<code style="user-select:all;word-break:break-all">${esc(pathOf())}</code>` : `"${esc(root.name)}" (전체 경로를 찾는 중…)`}` : `③ 보관 폴더 ${pathOf() ? `<code style="word-break:break-all">${esc(pathOf())}</code>` : `"${esc(root.name)}"`}: 브라우저가 다시 허락을 묻습니다 <button class="pri" onclick="regrant()" data-tip="브라우저 보안 때문에 PC판 창을 새로 열면 보관 폴더에 쓰기를 다시 묻습니다. 허락 창에서 [방문할 때마다 허용]을 고르면 다음부터 묻지 않습니다. 허락하지 않아도 PC 도우미가 창 없이(허락 없이) 와이파이 백업을 계속합니다.">허락하기</button> <button onclick="alert(this.title)" data-tip="브라우저 보안 때문에 PC판 창을 새로 열면 보관 폴더에 쓰기를 다시 묻습니다. 허락 창에서 [방문할 때마다 허용]을 고르면 다음부터 묻지 않습니다. 허락하지 않아도 PC 도우미가 창 없이(허락 없이) 와이파이 백업을 계속합니다.">? 설명</button> <span class="sub">(PC 도우미가 켜지면 허락 없이 저절로 받습니다)</span>`) : '③ 보관 폴더: 아직 고르지 않았습니다. 위 1번에서 한 번만 고르면 다음부터 기억합니다')); }
 // Ver0.77: 받기 단계를 모바일 폰 화면에도 똑같이 보여 준다(1초에 한 번만 알림)
 let tellAt = 0, tellT = 0;
 function tellPhone(){ if (!PH || !ls('tok')) return; const go = () => { tellAt = Date.now(); const s = [1,2,3,4,5].filter(k => W.txt[k]).map(k => W.txt[k]); const m = /받는 중 (\d+)%/.exec((W.txt[2] || [])[1] || ''); fetch(phone() + '/prog?' + auth() + '&j=' + encodeURIComponent(JSON.stringify({ s, pc: m ? +m[1] : null, dir: pathOf() || (root ? root.name : '') }))).catch(() => {}); };
@@ -720,7 +720,7 @@ async function autoTick(){
   // Ver0.116: 창이 닫혀도 PC 도우미가 저절로 받을 수 있게, 모바일 폰 주소·열쇠·보관 폴더 전체 경로를 도우미에 알려 둔다
   if (live && ls('tok') && pathOf()) { const cfg = JSON.stringify({ addr: ls('addr'), tok: ls('tok'), root: pathOf() }); if (ls('wsetSig') !== cfg) hget('/wifiset', cfg).then(() => ls('wsetSig', cfg)).catch(() => {}); }
   let HW = null; try { HW = await hget('/wifist?t=' + Date.now()); } catch(e){}
-  window.HWok = !!HW; if (helpRead() && !backups.length && !window._hl) { window._hl = 1; listBackups().then(() => { try { rTick(); newDraw(); } catch(e){} }); } // Ver0.196: 허락 없이도 백업 목록 if (viaHelper()) hget('/wifigo?t=' + Date.now()).catch(() => {}); // Ver0.189: 이 창은 허락이 없으니 PC 도우미가 대신 받는다(창이 열려 있어도)
+  const hw0 = window.HWok; window.HWok = !!HW; if (hw0 !== window.HWok) showRoot(); if (helpRead() && !backups.length && !window._hl) { window._hl = 1; listBackups().then(() => { try { rTick(); newDraw(); } catch(e){} }); } // Ver0.196: 허락 없이도 백업 목록 if (viaHelper()) hget('/wifigo?t=' + Date.now()).catch(() => {}); // Ver0.189: 이 창은 허락이 없으니 PC 도우미가 대신 받는다(창이 열려 있어도)
   const hwTxt = HW && HW.st ? (HW.running ? `PC 도우미가 창 없이 받는 중: ${HW.st.msg || ''}` : HW.st.last ? `창 없이 받은 마지막 백업 (${new Date(HW.st.last.at).toLocaleString()}): ${HW.st.last.msg}` : '') : '';
   if (getting || nRun || $('#bGet').disabled) { wasLive = live; return; }
   if (HW && HW.running) { $('#autoSt').textContent = hwTxt + ' (끝나면 이 창이 이어서 확인합니다)'; wasLive = live; return; } // 도우미가 받는 중이면 겹치지 않게 기다린다
@@ -790,9 +790,9 @@ async function listBackups(){
   const l = [];
   for (const [pth, h] of await allJson(b)) { const f = h.size != null ? { size: h.size, lastModified: h.t } : await h.getFile(); /* Ver0.198: 도우미가 읽을 때는 크기·시각만(파일을 받지 않음) */ l.push({ name: pth.split('/').pop(), path: pth, size: f.size, t: f.lastModified }); }
   try { $('#bkCnt').textContent = `(${l.length}개)`; } catch(x){}
-  const st = n => (n.match(/\d{8}_\d{6}/) || [''])[0]; l.sort((x, y) => st(y.name).localeCompare(st(x.name)) || y.t - x.t); backups = l; if (nPick >= l.length) nPick = 0; for (const x of l.slice(0, 3)) bkHead(x.path).then(h => { x.head = h; if (!otherRun && h && h.devId) myDevAdd(h.devId); }); setTimeout(newDraw, 0); // Ver0.69: 만든 시각 순(최근 먼저)
+  const st = n => (n.match(/\d{8}_\d{6}/) || [''])[0]; l.sort((x, y) => st(y.name).localeCompare(st(x.name)) || y.t - x.t); backups = l; { const pp = ls('pickPath'); const k = pp ? l.findIndex(x => x.path === pp) : -1; if (k >= 0) nPick = k; } if (nPick >= l.length) nPick = 0; /* Ver0.200: [바꾸기]로 고른 백업은 새로 고침·업데이트 뒤에도 기억 */ for (const x of l.slice(0, 3)) bkHead(x.path).then(h => { x.head = h; if (!otherRun && h && h.devId) myDevAdd(h.devId); }); setTimeout(newDraw, 0); // Ver0.69: 만든 시각 순(최근 먼저)
   e.innerHTML = backups.length ? backups.map((x, i) => `<div class="bk"><b style="flex:1">${esc(x.name)}</b><span class="sub">${mb(x.size)}</span>
-    <button onclick="openBackup(${i})">보기</button><button class="pri" onclick="nPick=${i};newDraw();rTick&&rTick();$('#newCard').scrollIntoView()">${nPick === i ? '✔ 4번에서 보낼 백업' : '이것으로 보내기'}</button><button style="color:var(--red)" onclick="delBackup(${i})">지우기</button></div>`).join('')
+    <button onclick="openBackup(${i})">보기</button><button class="pri" onclick="nPick=${i};ls('pickPath',backups[${i}].path);newDraw();rTick&&rTick();$('#newCard').scrollIntoView()">${nPick === i ? '✔ 4번에서 보낼 백업' : '이것으로 보내기'}</button><button style="color:var(--red)" onclick="delBackup(${i})">지우기</button></div>`).join('')
     + `<div class="row">${backups.length > 3 ? `<button style="color:var(--red)" onclick="keepRecent(3)">최근 3개만 남기고 지우기 (${backups.length - 3}개 지움)</button>` : ''}<button onclick="cleanPhotos()">안 쓰는 사진 정리</button></div>` + '<div id="sMsg" class="sub"></div>'
     : '<div class="sub">아직 보관한 백업이 없습니다.</div>';
 }
@@ -805,7 +805,7 @@ function nStep(k, state, txt){ nTxt[k] = [state, txt]; newDraw(); }
 const PK = {};
 function pickTog(k){ PK[k] = !PK[k]; newDraw(); try { if (U) rTick(); } catch(e){} }
 function pickHtml(k){ if (!PK[k] || !backups.length) return '';
-  return `<div style="border:1px solid var(--line);border-radius:10px;padding:6px;margin-top:6px;max-height:260px;overflow:auto;font-weight:400">` + backups.map((x, i) => `<div class="bk" style="padding:3px 0"><span style="flex:1">${i === nPick ? '✔ ' : ''}${esc(x.name)} <span class="sub">${mb(x.size)}${i === 0 ? ' · 가장 최근' : ''}</span></span><button ${i === nPick ? 'class="pri"' : ''} onclick="nPick=${i};PK['${k}']=false;newDraw();try{rTick()}catch(e){};listBackups()">${i === nPick ? '고른 것' : '이것으로'}</button></div>`).join('') + `<div class="row"><button onclick="pickTog('${k}')">▴ 접기</button></div></div>`; }
+  return `<div style="border:1px solid var(--line);border-radius:10px;padding:6px;margin-top:6px;max-height:260px;overflow:auto;font-weight:400">` + backups.map((x, i) => `<div class="bk" style="padding:3px 0"><span style="flex:1">${i === nPick ? '✔ ' : ''}${esc(x.name)} <span class="sub">${mb(x.size)}${i === 0 ? ' · 가장 최근' : ''}</span></span><button ${i === nPick ? 'class="pri"' : ''} onclick="nPick=${i};ls('pickPath',backups[${i}].path);PK['${k}']=false;newDraw();try{rTick()}catch(e){};listBackups()">${i === nPick ? '고른 것' : '이것으로'}</button></div>`).join('') + `<div class="row"><button onclick="pickTog('${k}')">▴ 접기</button></div></div>`; }
 function newDraw(){
   const e = $('#nSteps'); if (!e) return; const b = backups[nPick];
   const def = {
@@ -1095,6 +1095,8 @@ function rTick(){
   rStep('r1', U && U.phone && U.mtp ? true : false, U && U.phone ? (U.mtp ? `① USB 연결됨, 파일 전송 켜짐: ${esc(U.phone)}` : '① USB 연결됨, 파일 전송 꺼짐: 모바일 폰 알림에서 [파일 전송]을 골라 주세요') : '① USB 선을 꽂으면 저절로 이어집니다');
   rStep('r2', b ? true : false, b ? `② 보낼 백업: ${esc(b.name)} (${mb(b.size)})${nPick === 0 ? ' · 가장 최근' : ''}` : '② 보낼 백업이 없습니다 (1번 보관 폴더를 골라 주세요)', `<button onclick="pickTog('r')">${PK.r ? '▴ 접기' : '바꾸기 ▾'}</button>${pickHtml('r')}`);
   if (rRun && U && U.busy && U.phase === 'send') return;
+  // Ver0.200: 2번 자동 백업이 돌거나 멈춰 있어도 5번을 막지 않는다 → 한 번 눌러 그 백업을 멈추고(받은 것은 PC에 남음) 바로 되살리기
+  if (!rRun && U && U.busy && U.phase !== 'send' && b) { rStep('r3', null, `③ 2번 자동 백업이 돌고 있습니다 (${esc(U.msg || '')}). 되살리기를 먼저 하려면 오른쪽 단추를 누르세요. 그 백업은 멈추고, 이미 받은 것은 PC에 남습니다`, `<button class="pri" onclick="rFree()">자동 백업 멈추고 되살리기 (3단계 확인)</button>`); return; }
   // Ver0.193 (대표님: USB가 잠깐 끊겨도 이어서): USB 보내기가 끊겼고 와이파이 짝이 있으면 와이파이로 남은 것만 이어 보낸다
   if (rRun && rRun.sent && !rRun.wifi && rRun.files && ls('tok') && ls('addr') && !(U && U.busy) && (!(U && U.phone) ? (rRun.goneAt = rRun.goneAt || Date.now(), Date.now() - rRun.goneAt > 15000) : (rRun.goneAt = 0, U.sendLast && U.sendLast.at >= rRun.ts - 5000 && !U.sendLast.ok && !/멈춤 단추/.test(U.sendLast.msg || '')))) { rWifi(); return; }
   if (rRun && rRun.wifi) return;
@@ -1107,6 +1109,12 @@ function rTick(){
   const mineU = !!(U && U.dev && myDevs().has(U.dev));
   if (!rRun) rStep('r3', null, ok ? `③ 연결된 모바일 폰: ${esc(U.phone)} · 기기 번호 ${esc(devShort(U.dev))}${mineU ? ' · <span style="color:#c62828">지금 쓰는 대표님 모바일 폰입니다 (새 모바일 폰 아님)</span>' : U.dev ? ' · 처음 보는 다른 기계' : fresh ? ' · 앱 폴더가 없어 기기 번호를 아직 모릅니다' : ''}<br><span class="sub">자동으로 시작하지 않습니다. 아래 단추를 누르면 ① 이 모바일 폰이 맞는지 ② 덮어쓰기 / 지우고 덮어쓰기 ③ 확인 숫자, 3단계를 거친 뒤 넣습니다</span>` : '③ 되살리기 (USB를 꽂고 파일 전송을 켜면 단추가 켜집니다)',
     `<button class="pri" ${ok ? '' : 'disabled'} onclick="rAsk()">PC 백업을 이 모바일 폰에 넣기 (3단계 확인)</button>`);
+}
+async function rFree(){
+  rStep('r3', null, '③ 2번 자동 백업을 멈추는 중…'); try { await hget('/killjob?t=' + Date.now()); } catch(e){}
+  for (let k = 0; k < 30 && U && U.busy; k++) { await new Promise(z => setTimeout(z, 1000)); try { U = await hget('/usb?t=' + Date.now()); } catch(e){} }
+  if (U && U.busy) { rStep('r3', false, '③ 자동 백업이 아직 멈추지 않았습니다. 잠시 뒤 다시 눌러 주세요'); return; }
+  rAsk();
 }
 async function rAsk(){
   if (rRun || !U || !U.phone) return; const x = backups[nPick]; if (!x) return;
