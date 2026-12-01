@@ -685,6 +685,16 @@ function WifiTick {
   }
 }
 $wTick = [DateTime]::MinValue
+# Ver0.183: 날짜 폴더마다 그 백업이 쓰는 사진 원본을 뒤에서 채운다 (예전에는 USB 받기 뒤에만 채워서, 창이 정리한 날짜 폴더에는 사진원본이 빠져 있었음)
+$fillJob = $null; $fillAt = [DateTime]::MinValue; $fillWant = $true
+function FillStart {
+  if ($script:fillJob -and $script:fillJob.State -eq 'Running') { return }
+  if (($script:job -and $script:job.State -eq 'Running') -or ($script:wjob -and $script:wjob.State -eq 'Running')) { return }   # 백업을 받는 중이면 끝난 뒤에
+  if ($script:fillJob) { try { Remove-Job $script:fillJob -Force } catch { } }
+  $roots = @((JP (Target) '묶인연락처풀기')); try { $wc = Get-Content $wf -Raw -Encoding UTF8 | ConvertFrom-Json; if ($wc.root -and $wc.root -ne (Target)) { $roots += (JP $wc.root '묶인연락처풀기') } } catch { }
+  $script:fillJob = Start-Job -ScriptBlock { param($fs, $roots) . ([ScriptBlock]::Create($fs)); foreach ($B in $roots) { if (-not [IO.Directory]::Exists($B)) { continue }; foreach ($dd in @([IO.Directory]::GetDirectories($B))) { if ([IO.Path]::GetFileName($dd) -match '^\d{4}년 .*연락처 백업$') { try { $null = FillPh $B $dd } catch { } } } } } -ArgumentList $finder.ToString(), $roots
+  $script:fillWant = $false; $script:fillAt = [DateTime]::Now
+}
 $uTick = [DateTime]::MinValue; $pTick = [DateTime]::MinValue; $uWas = $false   # Ver0.166: 처음 켤 때 이미 꽂혀 있어도 창 없이 뒤에서 받는다 (창은 열지 않음)
 function DevOf($r) {   # Ver0.122: 모바일 폰 앱이 적어 둔 _기기번호.txt (같은 기종이라도 기계마다 번호가 다름)
   try { $di = $null; foreach ($y in $r.cu.GetFolder.Items()) { if ($y.Name -eq '_기기번호.txt' -or $y.Name -eq '_기기번호') { $di = $y; break } }
@@ -882,7 +892,7 @@ while ($L.IsListening) {
         $uWas = $has } catch { } }
     if (([DateTime]::Now - $pTick).TotalMilliseconds -ge 1000) { $pTick = [DateTime]::Now; try { PTick } catch { } }
     if (([DateTime]::Now - $updAt).TotalMinutes -ge 30) { try { SelfUpd } catch { } }
-    if (([DateTime]::Now - $wTick).TotalSeconds -ge 60) { $wTick = [DateTime]::Now; try { WifiTick } catch { }
+    if (([DateTime]::Now - $wTick).TotalSeconds -ge 60) { $wTick = [DateTime]::Now; try { WifiTick } catch { }; if ($fillWant -or ([DateTime]::Now - $fillAt).TotalMinutes -ge 30) { try { FillStart } catch { } }
       try { if (Test-Path $wsf) { $ws1 = Get-Content $wsf -Raw -Encoding UTF8 | ConvertFrom-Json; $tx = $(if ($ws1.busy) { '받는 중: ' + $ws1.msg } elseif ($ws1.last) { '마지막: ' + $ws1.last.msg } else { '자동 백업 대기 중' }); $ni.Text = ('묶인 연락처 풀기 PC · ' + $tx).Substring(0, [math]::Min(63, ('묶인 연락처 풀기 PC · ' + $tx).Length)) } } catch { } } }   # Ver0.116: 창이 닫혀도 끝내지 않고 1분마다 모바일 폰을 살펴 저절로 백업
   $ctx = $L.EndGetContext($a); $seen = [DateTime]::Now
   $path = $ctx.Request.Url.AbsolutePath
@@ -896,7 +906,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.182'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.183'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
@@ -946,7 +956,7 @@ while ($L.IsListening) {
         $autoN = 6   # Ver0.166: 되살리기(PC → 모바일 폰) 중인 연결에서는 저절로 받지 않는다
         Reply $ctx @{ ok = $true }
       } else { Reply $ctx @{ ok = $false; err = '다른 일(백업)을 하는 중입니다. 끝나면 다시 눌러 주세요' } }
-    } elseif ($path -eq '/arch') { $an = 0; foreach ($rt in @((Target))) { try { $an += Arch (JP $rt '묶인연락처풀기') $false } catch { } }; try { $wc = Get-Content $wf -Raw -Encoding UTF8 | ConvertFrom-Json; if ($wc.root -and $wc.root -ne (Target)) { $an += Arch (JP $wc.root '묶인연락처풀기') $false } } catch { }; Reply $ctx @{ ok = $true; moved = $an }   # Ver0.181
+    } elseif ($path -eq '/arch') { $an = 0; foreach ($rt in @((Target))) { try { $an += Arch (JP $rt '묶인연락처풀기') $false } catch { } }; try { $wc = Get-Content $wf -Raw -Encoding UTF8 | ConvertFrom-Json; if ($wc.root -and $wc.root -ne (Target)) { $an += Arch (JP $wc.root '묶인연락처풀기') $false } } catch { }; $fillWant = $true; Reply $ctx @{ ok = $true; moved = $an }   # Ver0.181, Ver0.183 정리한 날짜 폴더에 사진 원본 채우기 예약
     } elseif ($path -eq '/wpause') { $script:wPause = ($ctx.Request.Url.Query -match 'on=1'); Reply $ctx @{ ok = $true; wPause = $script:wPause }   # Ver0.179
     } elseif ($path -eq '/wifi') {
       # Ver0.112: 이 PC가 붙은 와이파이(이름·세기·대역·채널)와 주변 와이파이(이름별 가장 센 것, 센 순서)
