@@ -9,7 +9,7 @@ if /i "%~1"=="/debug" (powershell -NoProfile -ExecutionPolicy Bypass -NoExit -Co
 powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "$s=[IO.File]::ReadAllText($env:SELF,[Text.Encoding]::UTF8); $m='#=='+'PS=='; iex $s.Substring($s.LastIndexOf($m)+$m.Length)"
 exit /b
 #==PS==
-$ErrorActionPreference = 'SilentlyContinue'; $DBG = ($env:BG -eq '/debug'); if ($DBG) { $ErrorActionPreference = 'Continue'; Write-Host '묶인 연락처 풀기 PC 실행기 점검 (Ver0.188)' }
+$ErrorActionPreference = 'SilentlyContinue'; $DBG = ($env:BG -eq '/debug'); if ($DBG) { $ErrorActionPreference = 'Continue'; Write-Host '묶인 연락처 풀기 PC 실행기 점검 (Ver0.189)' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $D = Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC'
 New-Item -ItemType Directory -Force -Path $D | Out-Null
@@ -711,7 +711,7 @@ $wsync = {
 function WifiTick {
   if ($script:wjob -and $script:wjob.State -eq 'Running') { return }
   if ($script:wPause) { return }   # Ver0.179: 멈춤을 누른 뒤에는 와이파이도 저절로 받지 않는다 (작업 표시줄 메뉴 [지금 와이파이로 백업 받기]나 PC판 [모바일 폰에서 받기]로 다시)
-  if (([DateTime]::Now - $script:seen).TotalMinutes -lt 2) { return }       # PC판 창이 열려 있으면 창이 받는다
+  if ((([DateTime]::Now - $script:seen).TotalMinutes -lt 2) -and (([DateTime]::Now - $script:helpAt).TotalMinutes -ge 1)) { return }       # PC판 창이 열려 있으면 창이 받는다 (Ver0.189: 창이 허락이 없어 맡기면 창이 열려 있어도 도우미가 받는다)
   if (-not (Test-Path $wf)) { return }
   $want = $false; try { $c = Get-Content $wf -Raw -Encoding UTF8 | ConvertFrom-Json; if ($c.addr -and $c.tok) { $j = Invoke-RestMethod -Uri "http://$($c.addr)/hello?t=$($c.tok)" -TimeoutSec 2; $want = [bool]$j.want } } catch { }
   if ($want -or ([DateTime]::Now - $script:wLast).TotalMinutes -ge 30) {
@@ -721,6 +721,7 @@ function WifiTick {
   }
 }
 $wTick = [DateTime]::MinValue
+$helpAt = [DateTime]::MinValue   # Ver0.189: PC판 창이 보관 폴더 허락이 없어 도우미에게 받기를 맡긴 마지막 시각
 # Ver0.183: 날짜 폴더마다 그 백업이 쓰는 사진 원본을 뒤에서 채운다 (예전에는 USB 받기 뒤에만 채워서, 창이 정리한 날짜 폴더에는 사진원본이 빠져 있었음)
 $fillJob = $null; $fillAt = [DateTime]::MinValue; $fillWant = $true
 function FillStart {
@@ -942,7 +943,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.188'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.189'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
@@ -1034,6 +1035,10 @@ while ($L.IsListening) {
       $sr = New-Object IO.StreamReader($ctx.Request.InputStream, [Text.Encoding]::UTF8); $body = $sr.ReadToEnd(); $sr.Close()
       $o = $body | ConvertFrom-Json; if ($o.tok -and $o.root) { [IO.File]::WriteAllText($wf, $body, [Text.Encoding]::UTF8) }
       Reply $ctx @{ ok = $true }
+    } elseif ($path -eq '/wifigo') {   # Ver0.189: PC판 창이 보관 폴더 허락 없이 도우미에게 와이파이 받기를 맡긴다 (go=1 이면 바로 받기)
+      $script:helpAt = [DateTime]::Now
+      if ($ctx.Request.Url.Query -match 'go=1') { $script:wPause = $false; $script:wLast = [DateTime]::MinValue; try { WifiTick } catch { } }
+      Reply $ctx @{ ok = $true; running = [bool]($script:wjob -and $script:wjob.State -eq 'Running') }
     } elseif ($path -eq '/wifist') {
       $o = @{ ok = $true; running = [bool]($wjob -and $wjob.State -eq 'Running') }; if (Test-Path $wsf) { $o.st = Get-Content $wsf -Raw -Encoding UTF8 | ConvertFrom-Json }
       Reply $ctx $o
