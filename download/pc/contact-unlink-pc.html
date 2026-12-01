@@ -98,8 +98,8 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
   <b>6. VCF·JSON 더하기 (모바일 폰의 기존 연락처는 하나도 지우지 않음)</b>
   <div class="sub">USB 선이 꽂혀 있으면 USB로, 안 꽂혀 있거나 끊기면 와이파이로 보냅니다(USB로 보내면 살펴본 결과와 [더하기]는 모바일 폰 화면에 나옵니다). PC에 있는 .vcf(브이시에프, 연락처 묶음 파일)나 이 앱이 만든 .json(제이슨, 손실 없는 백업 파일, 예전 모바일 폰 것도 됨)을 아래 칸에 마우스로 끌어다 놓으세요. 옛날 삼성 키스 백업(.spb, .ecsv.bak)과 네이버 주소록에서 내보낸 .csv 도 그대로 넣을 수 있습니다(잠금은 앱이 스스로 풉니다). 모바일 폰 앱이 먼저 살펴 깨진 글자, 이미 있는 똑같은 연락처, 다시 묶일 위험을 보여 줍니다. [더하기]를 누르면 모바일 폰이 손실 없는 백업을 한 뒤 새 연락처만 따로 더합니다. 모바일 폰 앱을 켜 두고 같은 와이파이에 연결해 주세요.</div>
   <div id="vcfDrop" style="margin:8px 0;padding:26px;border:3px dashed #16a34a;border-radius:14px;text-align:center;font-size:18px;font-weight:800;color:#15803d;cursor:pointer" onclick="$('#vcfFile').click()">📂 여기에 .vcf·.json·.spb·.ecsv.bak·네이버 .csv 파일을 끌어다 놓기 (또는 눌러서 고르기)</div>
-  <input type="file" id="vcfFile" accept=".vcf,.json,.spb,.bak,.csv,text/vcard,text/x-vcard,application/json,text/csv" style="display:none" onchange="vcfSend(this.files[0]);this.value=''">
-  <div class="pbar"><i id="vcfBar"></i></div><div id="vcfMsg" class="sub"></div>
+  <input type="file" id="vcfFile" accept=".vcf,.json,.spb,.bak,.csv,text/vcard,text/x-vcard,application/json,text/csv" multiple style="display:none" onchange="vcfQueue(this.files);this.value=''">
+  <div id="vcfQ"></div><div class="pbar"><i id="vcfBar"></i></div><div id="vcfMsg" class="sub"></div><div id="vcfLog" class="sub"></div>
 </div>
 
 <div class="card" id="rCard">
@@ -133,7 +133,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.189';
+const VER = '0.190';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -288,6 +288,16 @@ async function vcfPhotos(f){
 let vcfMiss = 0;
 async function vcfPickPhotoDir(){ try { vcfPhotoDir = await showDirectoryPicker({ id: 'oldPhotos' }); } catch(e) { return; } if (vcfLastFile) vcfSend(vcfLastFile); }
 let vcfLastFile = null;
+/* Ver0.190 (대표님: 세 파일을 한꺼번에 놓았는데 하나만 됨): 여러 파일을 한꺼번에 놓으면 차례로 하나씩 살피고 더한다.
+   와이파이: [더하기]가 끝나거나 [취소]를 누르면 다음 파일을 저절로 보낸다. USB: 모바일 폰 화면에서 [더하기]를 누른 뒤 PC의 [다음 파일 보내기]를 누른다 */
+let vcfQ = [], vcfQn = 0, vcfViaUsb = false;
+function vcfQueue(list){ const fs = Array.from(list || []).filter(f => f && f.size >= 0); if (!fs.length) return;
+  if (vcfQ.length || vcfRes) { vcfQ.push(...fs); vcfQn += fs.length; vcfQLine(); return; } // 하는 중이면 뒤에 붙인다
+  vcfQ = fs.slice(1); vcfQn = fs.length; vcfSend(fs[0]); }
+function vcfQLine(){ const e = document.getElementById('vcfQ'); if (!e) return;
+  if (!vcfQ.length) { e.innerHTML = ''; return; }
+  e.innerHTML = `<div style="margin:6px 0;padding:6px 10px;background:#eff6ff;border-radius:8px">📚 한꺼번에 놓은 ${vcfQn}개 중 남은 파일 ${vcfQ.length}개: ${vcfQ.map(f => vEsc(f.name)).join(', ')} <span class="sub">(지금 것을 [더하기]하거나 [취소]하면 다음 파일을 저절로 살핍니다)</span>${vcfViaUsb ? ` <button class="pri" onclick="vcfNext()">▶ 다음 파일 보내기</button>` : ''} <button onclick="vcfQ=[];vcfQLine()">남은 것 그만</button></div>`; }
+function vcfNext(){ if (!vcfQ.length) { vcfQLine(); return; } const m = $('#vcfMsg').innerHTML; if (m) $('#vcfLog').insertAdjacentHTML('afterbegin', '<div style="margin:6px 0;padding:6px 10px;border:1px solid #e5e7eb;border-radius:8px">' + m.replace(/<button[^>]*>.*?<\/button>/g, '').replace(/<input[^>]*>/g, '') + '</div>'); const f = vcfQ.shift(); setTimeout(() => vcfSend(f), 1500); }
 /* Ver0.186 (대표님 지시: 6번 칸은 USB가 꽂혀 있으면 USB로도 보내야): 와이파이가 안 되면 PC 도우미가 USB로 모바일 폰에 넣는다.
    모바일 폰 앱이 받자마자 살펴 결과를 모바일 폰 화면에 띄우고, [더하기]는 모바일 폰에서 누른다 */
 async function vcfSendUsb(f, why){
@@ -314,10 +324,11 @@ async function vcfSendUsb(f, why){
 async function vcfSend(f, again){
   vcfLastFile = f;
   if (!f) return;
+  vcfViaUsb = false; setTimeout(vcfQLine, 0);
   if (!PH) PH = ls('addr') || '';
   // Ver0.188 (대표님 지시): USB가 꽂혀 있으면 USB로, 안 꽂혀 있거나 끊기면 와이파이로
   let usbTried = false;
-  if (!again) { usbTried = true; if (await vcfSendUsb(f)) return; }
+  if (!again) { usbTried = true; if (await vcfSendUsb(f)) { vcfViaUsb = true; vcfQLine(); return; } }
   if (!PH || !ls('tok')) { if (!usbTried && await vcfSendUsb(f)) return; $('#vcfMsg').innerHTML = '<b style="color:#c62828">와이파이로도 USB로도 모바일 폰을 찾지 못했습니다. USB 선을 꽂고 모바일 폰 알림에서 [파일 전송]을 고르시거나, 2번에서 와이파이로 연결해 주세요.</b>'; return; }
   $('#vcfBar').style.width = '5%'; $('#vcfMsg').textContent = f.name + ' 보내는 중…';
   try {
@@ -334,7 +345,7 @@ async function vcfSend(f, again){
 }
 function vcfShow(r, f){
   vcfRes = r; $('#vcfBar').style.width = '100%';
-  if (r.bad) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">✖ ' + vEsc(r.bad) + '</b>'; return; }
+  if (r.bad) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">✖ ' + vEsc(r.bad) + '</b>'; vcfNext(); return; }
   const jsonLine = r.json ? `✔ 이 앱이 만든 JSON 백업입니다 (손실 없는 원본). 모든 칸과 사진까지 100% 같은 연락처는 건너뜁니다.<br>${r.photos ? `${r.photosHave === r.photos ? '✔' : '⚠'} 사진 있는 연락처 ${r.photos}개 중 원본 사진이 모바일 폰에 있는 것 ${r.photosHave}개${r.photosHave < r.photos ? ` → 나머지는 백업 안의 작은 사진으로 넣습니다. 예전 모바일 폰의 사진원본 폴더가 PC에 있으면 <button onclick="vcfPickPhotoDir()">📁 예전 사진원본 폴더 고르기</button>` : ''}<br>` : ''}` : '';
   const add = () => document.getElementById('vcfSkip') && !document.getElementById('vcfSkip').checked ? r.read - (r.empty || 0) : r.willAdd;
   $('#vcfMsg').innerHTML = `<b>${vEsc(r.file)}</b> 살펴본 결과 (아직 아무것도 넣지 않았습니다)<br>
@@ -344,7 +355,7 @@ function vcfShow(r, f){
     ${r.json ? '✔ 넣은 연락처는 다른 연락처와 저절로 묶이지 않게 따로 둡니다' : r.risk ? `⚠ 이름·번호가 기존과 겹치는 것 ${r.risk}개: ${vEsc((r.riskNames||[]).join(', '))} → 다시 묶이지 않게 따로 넣습니다` : '✔ 기존과 겹치는 것 없음'}<br>
     <label><input type="checkbox" id="vcfSkip" checked onchange="vcfSum()"> 이미 있는 똑같은 것은 건너뛰기 (권장)</label>
     <div id="vcfSumT" style="font-size:18px;font-weight:800;margin:6px 0"></div>
-    <div class="row"><button class="pri" onclick="vcfGo()">➕ 모바일 폰에 더하기 (먼저 백업)</button><button onclick="vcfRes=null;$('#vcfMsg').textContent='취소했습니다. 아무것도 넣지 않았습니다.'">취소</button></div>`;
+    <div class="row"><button class="pri" onclick="vcfGo()">➕ 모바일 폰에 더하기 (먼저 백업)</button><button onclick="vcfRes=null;$('#vcfMsg').textContent='취소했습니다. 아무것도 넣지 않았습니다.';vcfNext()">취소</button></div>`;
   window.vcfSum = () => { $('#vcfSumT').textContent = `기존 ${r.existing.toLocaleString()} + 새 ${add().toLocaleString()} = 합계 ${(r.existing + add()).toLocaleString()} (예상)`; }; vcfSum();
 }
 async function vcfGo(){
@@ -356,11 +367,12 @@ async function vcfGo(){
     $('#vcfBar').style.width = '100%';
     $('#vcfMsg').innerHTML = `<b style="font-size:19px;color:#15803d">✔ 기존 ${r.before.toLocaleString()} + 새 ${r.added.toLocaleString()} = 합계 ${r.after.toLocaleString()}</b><br>기존 연락처는 하나도 지우거나 바꾸지 않았습니다. 넣기 전에 모바일 폰에 손실 없는 백업을 해 두었습니다.${r.skipped ? ` 이미 있던 똑같은 것 ${r.skipped}개는 건너뛰었습니다.` : ''} 되돌리려면 모바일 폰 앱 [백업·되살리기]의 [↶ 더한 것 되돌리기]를 누르세요.`;
   } catch(e) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">' + vEsc(koErr(e)) + '</b> (기존 연락처는 그대로입니다)'; }
+  vcfNext();
 }
 (() => { const d = document.getElementById('vcfDrop'); if (!d) return;
   ['dragenter', 'dragover'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.style.background = '#dcfce7'; }));
   ['dragleave', 'drop'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.style.background = ''; }));
-  d.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) vcfSend(f); }); })();
+  d.addEventListener('drop', e => { vcfQueue(e.dataTransfer.files); }); })();
 function phone(){ return 'http://' + PH; }
 async function connect(){
   const f = await findPhone();
