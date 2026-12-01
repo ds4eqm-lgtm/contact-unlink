@@ -3,10 +3,13 @@ rem 묶인 연락처 풀기 PC판 실행기: 새 판을 묻지 않고 받아 두
 setlocal
 set "SELF=%~f0"
 set "BG=%~1"
+if /i "%~1"=="/debug" (powershell -NoProfile -ExecutionPolicy Bypass -NoExit -Command "$s=[IO.File]::ReadAllText($env:SELF,[Text.Encoding]::UTF8); $m='#=='+'PS=='; iex $s.Substring($s.LastIndexOf($m)+$m.Length)"
+  exit /b
+)
 powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "$s=[IO.File]::ReadAllText($env:SELF,[Text.Encoding]::UTF8); $m='#=='+'PS=='; iex $s.Substring($s.LastIndexOf($m)+$m.Length)"
 exit /b
 #==PS==
-$ErrorActionPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'SilentlyContinue'; $DBG = ($env:BG -eq '/debug'); if ($DBG) { $ErrorActionPreference = 'Continue'; Write-Host '묶인 연락처 풀기 PC 실행기 점검 (Ver0.188)' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $D = Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC'
 New-Item -ItemType Directory -Force -Path $D | Out-Null
@@ -54,6 +57,7 @@ $url = 'file:///' + ($html -replace '\\', '/')
 $cands = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
            "$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")
 $b = $cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+if ($DBG) { Write-Host ('프로그램 파일: ' + $html + ' 있음=' + (Test-Path $html)); Write-Host ('브라우저: ' + $b); Write-Host ('판: ' + $cur + ' / 새 판: ' + $j.pc) }
 if ($env:BG -ne '/bg') { if ($b) { Start-Process -FilePath $b -ArgumentList "--app=$url" } else { Start-Process $html } }   # Ver0.116: /bg(윈도우 시작)일 때는 창을 열지 않는다
 # Ver0.61: USB를 살피는 PC 도우미를 숨은 창으로 따로 켠다(이 창은 바로 닫힘)
 # Ver0.73: 예전 판 도우미가 아직 돌고 있으면(새 기능이 없음) 끄고 새 도우미로 바꾼다. USB 복사 중이면 그대로 둔다.
@@ -65,6 +69,7 @@ try {
 } catch { }
 $hc = "`$s=[IO.File]::ReadAllText('$bat',[Text.Encoding]::UTF8); `$m='#=='+'HELP=='; iex `$s.Substring(`$s.LastIndexOf(`$m)+`$m.Length)"
 Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-Command',$hc)
+if ($DBG) { Write-Host '도우미를 켰습니다. 이 창을 사진으로 찍어 보내 주세요.'; return }
 exit
 #==HELP==
 $ErrorActionPreference = 'SilentlyContinue'
