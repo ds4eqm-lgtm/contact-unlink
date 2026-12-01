@@ -1035,7 +1035,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.197'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.198'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
@@ -1099,7 +1099,7 @@ while ($L.IsListening) {
         if (Test-Path -LiteralPath $fp -PathType Leaf) { $gi = Get-Item -LiteralPath $fp -Force; Reply $ctx @{ ok = $true; size = $gi.Length; t = [int64](($gi.LastWriteTimeUtc - [DateTime]'1970-01-01').TotalMilliseconds) } } else { Reply $ctx @{ ok = $false } }
       } else {
         $ctx.Response.Headers.Add('Access-Control-Allow-Origin', '*'); $ctx.Response.Headers.Add('Access-Control-Allow-Private-Network', 'true')
-        if (Test-Path -LiteralPath $fp -PathType Leaf) { $ctx.Response.ContentType = 'application/octet-stream'; $fsr = [IO.File]::OpenRead($fp); try { $ctx.Response.ContentLength64 = $fsr.Length; $fsr.CopyTo($ctx.Response.OutputStream) } finally { $fsr.Close() }; $ctx.Response.Close() } else { $ctx.Response.StatusCode = 404; $ctx.Response.Close() }
+        if (Test-Path -LiteralPath $fp -PathType Leaf) { $ctx.Response.ContentType = 'application/octet-stream'; $fsr = [IO.File]::OpenRead($fp); try { $mx = [regex]::Match($ctx.Request.Url.Query, 'max=(\d+)'); if ($mx.Success) { $bb = New-Object byte[] ([math]::Min([int64]$mx.Groups[1].Value, $fsr.Length)); $nr = $fsr.Read($bb, 0, $bb.Length); $ctx.Response.ContentLength64 = $nr; $ctx.Response.OutputStream.Write($bb, 0, $nr) } else { $ctx.Response.ContentLength64 = $fsr.Length; $fsr.CopyTo($ctx.Response.OutputStream) } } finally { $fsr.Close() }; $ctx.Response.Close() } else { $ctx.Response.StatusCode = 404; $ctx.Response.Close() }
       }
     } elseif ($path -like '/vq*') {   # Ver0.194: 6번 칸 PC 보관함 (모바일 폰 연결 없이 모아 두기)
       $vq = Join-Path (Target) '6번_더할파일'; New-Item -ItemType Directory -Force -Path $vq | Out-Null

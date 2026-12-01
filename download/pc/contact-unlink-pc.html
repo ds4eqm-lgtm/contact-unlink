@@ -133,7 +133,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.197';
+const VER = '0.198';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -218,7 +218,7 @@ function hDir(rel, name){ return { kind: 'directory', name, rel,
   async getDirectoryHandle(n){ const j = await hget('/fsls?p=' + encodeURIComponent(rel + '/' + n) + '&t=' + Date.now()); if (!j.ok) throw new DOMException('없음', 'NotFoundError'); return hDir(rel + '/' + n, n); },
   async getFileHandle(n){ const j = await hget('/fsstat?p=' + encodeURIComponent(rel + '/' + n)); if (!j.ok) throw new DOMException('없음', 'NotFoundError'); return hFile(rel + '/' + n, n, j.size, j.t); },
   async queryPermission(){ return 'granted'; } }; }
-function hFile(rel, name, size, t){ return { kind: 'file', name, async getFile(){ const r = await fetch(HELP + '/fsget?p=' + encodeURIComponent(rel)); if (!r.ok) throw new DOMException('없음', 'NotFoundError'); const b = await r.blob(); return new File([b], name, { lastModified: t || Date.now() }); } }; }
+function hFile(rel, name, size, t){ return { kind: 'file', name, size, t, rel, async getFile(){ const r = await fetch(HELP + '/fsget?p=' + encodeURIComponent(rel)); if (!r.ok) throw new DOMException('없음', 'NotFoundError'); const b = await r.blob(); if (size && b.size !== size) throw new Error(`${name} 을(를) 끝까지 읽지 못했습니다 (${mb(b.size)} / ${mb(size)}). 아직 PC로 옮기는 중이거나 잠깐 끊겼습니다. 잠시 뒤 다시 눌러 주세요`); return new File([b], name, { lastModified: t || Date.now() }); } }; }
 function helpRead(){ return !rootOk && !!window.HWok; }
 async function base(create){ if (!create && helpRead()) return hDir(BASE, BASE); return root.getDirectoryHandle(BASE, { create: !!create }); }
 async function dirOf(sub, create){ const b = await base(create); return sub ? b.getDirectoryHandle(sub, { create: !!create }) : b; }
@@ -651,7 +651,7 @@ async function otherGo(h, what){
   }
 }
 // Ver0.121: 백업 파일 맨 앞에서 만든 모바일 폰의 기기 번호(devId)와 기종을 읽는다
-async function bkHead(name){ try { const t = await (await fileOf(name)).slice(0, 2000).text(); const g = k => ((t.match(new RegExp('"' + k + '"\\s*:\\s*"([^"]*)"')) || [])[1] || ''); return { devId: g('devId'), device: g('device') }; } catch(e) { return {}; } }
+async function bkHead(name){ try { const t = helpRead() ? await (await fetch(HELP + '/fsget?max=2000&p=' + encodeURIComponent(BASE + '/' + name))).text() : await (await fileOf(name)).slice(0, 2000).text(); /* Ver0.198: 앞부분만 읽는다(큰 백업을 통째로 받지 않음) */ const g = k => ((t.match(new RegExp('"' + k + '"\\s*:\\s*"([^"]*)"')) || [])[1] || ''); return { devId: g('devId'), device: g('device') }; } catch(e) { return {}; } }
 // ---------- Ver0.122: 4번·5번 PC 백업을 모바일 폰에 넣기 전 3단계 확인 (자동 없음, 철저히 수동) ----------
 // 기기 번호(같은 기종이라도 기계마다 다름)로 "지금 쓰는 대표님 모바일 폰"인지, "처음 보는 다른 기계"인지 알아보고, 넣는 방법을 고르게 한 뒤, 확인 숫자 4자리를 넣어야 시작한다
 function myDevs(){ try { return new Set(JSON.parse(ls('myDevs') || '[]')); } catch(e) { return new Set(); } }
@@ -788,7 +788,7 @@ async function listBackups(){
   const e = $('#bkList'); if (!root && !helpRead()) return;
   let b; try { if (!helpRead() && (await root.queryPermission({mode:'readwrite'})) !== 'granted') return; b = await base(); } catch(x) { e.innerHTML = '<div class="sub">아직 보관한 백업이 없습니다.</div>'; return; }
   const l = [];
-  for (const [pth, h] of await allJson(b)) { const f = await h.getFile(); l.push({ name: pth.split('/').pop(), path: pth, size: f.size, t: f.lastModified }); }
+  for (const [pth, h] of await allJson(b)) { const f = h.size != null ? { size: h.size, lastModified: h.t } : await h.getFile(); /* Ver0.198: 도우미가 읽을 때는 크기·시각만(파일을 받지 않음) */ l.push({ name: pth.split('/').pop(), path: pth, size: f.size, t: f.lastModified }); }
   try { $('#bkCnt').textContent = `(${l.length}개)`; } catch(x){}
   const st = n => (n.match(/\d{8}_\d{6}/) || [''])[0]; l.sort((x, y) => st(y.name).localeCompare(st(x.name)) || y.t - x.t); backups = l; if (nPick >= l.length) nPick = 0; for (const x of l.slice(0, 3)) bkHead(x.path).then(h => { x.head = h; if (!otherRun && h && h.devId) myDevAdd(h.devId); }); setTimeout(newDraw, 0); // Ver0.69: 만든 시각 순(최근 먼저)
   e.innerHTML = backups.length ? backups.map((x, i) => `<div class="bk"><b style="flex:1">${esc(x.name)}</b><span class="sub">${mb(x.size)}</span>
@@ -1129,7 +1129,7 @@ async function rGo(clean){
       for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; parts.push(dec.decode(value, { stream: true })); if (Date.now() - lastT > 300) { lastT = Date.now(); r4(got * 60 / Math.max(1, bf.size), `1/3 백업 파일 읽는 중 ${mb(got)} / ${mb(bf.size)}`); } }
       parts.push(dec.decode()); txt = parts.join(''); }
     r4(62, '2/3 백업 내용 풀어 보는 중 (큰 파일은 몇십 초)'); await new Promise(z => setTimeout(z, 50));
-    const d = JSON.parse(txt); txt = ''; const shas = new Set();
+    let d; try { d = JSON.parse(txt); } catch(e) { throw new Error('백업 파일(' + x.name + ')이 끝까지 쓰이지 않았거나 깨졌습니다. 아직 PC로 옮기는 중일 수 있습니다. 잠시 뒤 다시 누르시거나 [바꾸기]로 다른 백업을 고르세요 (아무것도 보내거나 바꾸지 않았습니다)'); } txt = ''; const shas = new Set();
     for (const t of Object.values(d.tables || {})) for (const row of t) for (const v of Object.values(row)) if (typeof v === 'string' && v.startsWith('b:')) shas.add(v.split(':')[1]);
     for (const p of d.display_photos || []) shas.add(p.sha256);
     r4(70, `3/3 원본 사진 ${shas.size.toLocaleString()}장 찾는 중 (PC 보관 폴더 사진원본)`);
