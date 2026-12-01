@@ -620,6 +620,37 @@ $send = {
   }
   St @{ busy = $false; done = $n; total = $tot; sendLast = @{ ok = ($bad -eq 0); at = (Now); msg = $(if ($bad -eq 0) { "파일 ${tot}개 (새로 $($tot - $skip)개, 이미 있던 것 ${skip}개, $([math]::Round($bytes/1MB,1))MB). 모바일 폰 앱이 바로 연락처에 넣습니다" } else { "문제 ${bad}개가 있어 연락처 넣기를 시작하지 않았습니다. [시작]을 다시 누르면 남은 것만 보냅니다" }) } }
 }
+# ---------- Ver0.186 (대표님 지시: 6번 칸은 USB가 꽂혀 있으면 USB로도 보내야) ----------
+# PC판 6번 칸에 놓은 연락처 파일(.vcf·.json·.spb·.ecsv.bak·네이버 .csv)을 USB로 모바일 폰 Download\묶인연락처풀기_PC에서\가져올파일 에 넣고
+# _더하기파일.txt(파일 이름, 보낸 시각)를 남긴다. 모바일 폰 앱이 보자마자 살피고(넣지 않음) 화면에 결과를 띄운다. [더하기]는 모바일 폰에서 누른다.
+$sendVcf = {
+  param($SF, $finderText, $src, $name)
+  . ([ScriptBlock]::Create($finderText))
+  function Now { return [DateTimeOffset]::Now.ToUnixTimeMilliseconds() }
+  function St($o) { try { if (Test-Path $SF) { $old = Get-Content $SF -Raw -Encoding UTF8 | ConvertFrom-Json; if ($old.last -and -not $o.last) { $o.last = $old.last } } } catch { }; [IO.File]::WriteAllText($SF, ($o | ConvertTo-Json -Compress -Depth 4), [Text.Encoding]::UTF8) }
+  function Sub($f, $name) {
+    $it = $f.ParseName($name); if ($it) { return $it }
+    try { $f.NewFolder($name) } catch { }
+    for ($w = 0; $w -lt 50 -and -not $it; $w++) { Start-Sleep -Milliseconds 200; $it = $f.ParseName($name) }
+    if (-not $it) { $tmp = Join-Path $env:TEMP ('cu_mk_' + [Guid]::NewGuid().ToString('N')); $tf = Join-Path $tmp $name; New-Item -ItemType Directory -Force -Path $tf | Out-Null; New-Item -ItemType File -Force -Path (Join-Path $tf '.keep') | Out-Null; $f.CopyHere($tf, 4 + 16 + 512 + 1024); for ($w = 0; $w -lt 100 -and -not $it; $w++) { Start-Sleep -Milliseconds 300; $it = $f.ParseName($name) } }
+    return $it
+  }
+  $sh = New-Object -ComObject Shell.Application
+  St @{ busy = $true; phase = 'vcf'; done = 0; total = 1; msg = "USB로 $name 보내는 중: 모바일 폰 Download 폴더를 찾는 중…" }
+  $dl = FindDL $sh
+  if (-not $dl) { St @{ busy = $false; vcfLast = @{ ok = $false; at = (Now); msg = '모바일 폰의 Download 폴더를 찾지 못했습니다. USB 선을 꽂고 모바일 폰 알림에서 [파일 전송]을 골라 주세요' } }; return }
+  $top = Sub $dl.GetFolder '묶인연락처풀기_PC에서'; if ($top) { $top = Sub $top.GetFolder '가져올파일' }
+  if (-not $top) { St @{ busy = $false; vcfLast = @{ ok = $false; at = (Now); msg = '모바일 폰에 가져올파일 폴더를 만들지 못했습니다' } }; return }
+  $tf = $top.GetFolder; $len = (Get-Item -LiteralPath $src).Length
+  St @{ busy = $true; phase = 'vcf'; done = 0; total = 1; msg = "USB로 $name 보내는 중 ($([math]::Round($len/1MB,1))MB)" }
+  $tf.CopyHere($src, 4 + 16 + 512 + 1024)
+  $ok = $false; for ($w = 0; $w -lt 900; $w++) { Start-Sleep -Milliseconds 200; $it = $tf.ParseName($name); if ($it -and [int64]("0" + $it.ExtendedProperty('System.Size')) -eq $len) { $ok = $true; break } }
+  if (-not $ok) { St @{ busy = $false; vcfLast = @{ ok = $false; at = (Now); msg = "USB로 $name 를 다 보내지 못했습니다. 선을 확인하고 다시 놓아 주세요 (모바일 폰 연락처는 그대로입니다)" } }; return }
+  $mkd = Join-Path $env:TEMP ('cu_vm_' + [Guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Force -Path $mkd | Out-Null
+  $mk = Join-Path $mkd '_더하기파일.txt'; [IO.File]::WriteAllText($mk, "$name`n$(Now)", (New-Object Text.UTF8Encoding($false)))
+  $tf.CopyHere($mk, 4 + 16 + 512 + 1024); Start-Sleep -Seconds 2
+  St @{ busy = $false; vcfLast = @{ ok = $true; at = (Now); msg = "USB로 $name 를 모바일 폰에 보냈습니다. 모바일 폰 앱 화면에 살펴본 결과가 나오면 [➕ 더하기]를 눌러 주세요 (앱이 켜져 있어야 합니다)" } }
+}
 # ---------- Ver0.116: PC판 창이 닫혀 있어도(윈도우 시작 때 저절로 켜짐) 도우미가 직접 와이파이로 모바일 폰 백업을 받는다 ----------
 # 모바일 폰 주소·열쇠·보관 폴더는 PC판 창이 /wifiset 으로 알려 준 것(wifi.json)을 쓴다. 바뀐 것만 받는다(크기 + SHA-256 지문값, 사진은 이름의 지문값).
 # 받은 바이트는 지문값을 확인한 뒤에만 제자리에 놓는다. PC판 창이 열려 있으면(2분 안에 물었으면) 창이 받으므로 도우미는 쉰다.
@@ -906,8 +937,8 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.185'; $o.label = $labNow; $o.pendLabel = $pendLabel
-      if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.188'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
       Add-Type -AssemblyName System.Windows.Forms
@@ -956,6 +987,18 @@ while ($L.IsListening) {
         $autoN = 6   # Ver0.166: 되살리기(PC → 모바일 폰) 중인 연결에서는 저절로 받지 않는다
         Reply $ctx @{ ok = $true }
       } else { Reply $ctx @{ ok = $false; err = '다른 일(백업)을 하는 중입니다. 끝나면 다시 눌러 주세요' } }
+    } elseif ($path -eq '/vcfusb') {   # Ver0.186
+      if ($job -and $job.State -eq 'Running') { Reply $ctx @{ ok = $false; err = '다른 일(USB 백업)을 하는 중입니다. 끝나면 다시 놓아 주세요' } }
+      else {
+        $m1 = [regex]::Match($ctx.Request.Url.Query, 'n=([^&]*)'); $nm = $(if ($m1.Success) { [Uri]::UnescapeDataString($m1.Groups[1].Value.Replace('+', ' ')) } else { 'PC에서보낸연락처.vcf' })
+        $nm = ($nm -replace '[\\/:*?"<>|]', '_').Trim(); if (-not $nm) { $nm = 'PC에서보낸연락처.vcf' }
+        $vd = Join-Path $D 'vcfusb'; Remove-Item $vd -Recurse -Force; New-Item -ItemType Directory -Force -Path $vd | Out-Null; $vp = Join-Path $vd $nm
+        $fs = [IO.File]::Create($vp); $ctx.Request.InputStream.CopyTo($fs); $fs.Close()
+        Remove-Item $sf -Force
+        $job = Start-Job -ScriptBlock $sendVcf -ArgumentList $sf, $finder.ToString(), $vp, $nm
+        $autoN = [math]::Max(6, $autoN)   # 이 연결에서는 저절로 백업 받기를 하지 않는다(보내기와 겹치지 않게)
+        Reply $ctx @{ ok = $true }
+      }
     } elseif ($path -eq '/arch') { $an = 0; foreach ($rt in @((Target))) { try { $an += Arch (JP $rt '묶인연락처풀기') $false } catch { } }; try { $wc = Get-Content $wf -Raw -Encoding UTF8 | ConvertFrom-Json; if ($wc.root -and $wc.root -ne (Target)) { $an += Arch (JP $wc.root '묶인연락처풀기') $false } } catch { }; $fillWant = $true; Reply $ctx @{ ok = $true; moved = $an }   # Ver0.181, Ver0.183 정리한 날짜 폴더에 사진 원본 채우기 예약
     } elseif ($path -eq '/wpause') { $script:wPause = ($ctx.Request.Url.Query -match 'on=1'); Reply $ctx @{ ok = $true; wPause = $script:wPause }   # Ver0.179
     } elseif ($path -eq '/wifi') {

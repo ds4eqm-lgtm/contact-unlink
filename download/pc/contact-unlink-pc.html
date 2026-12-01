@@ -96,7 +96,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 
 <div class="card" id="vcfCard">
   <b>6. VCF·JSON 더하기 (모바일 폰의 기존 연락처는 하나도 지우지 않음)</b>
-  <div class="sub">PC에 있는 .vcf(브이시에프, 연락처 묶음 파일)나 이 앱이 만든 .json(제이슨, 손실 없는 백업 파일, 예전 모바일 폰 것도 됨)을 아래 칸에 마우스로 끌어다 놓으세요. 옛날 삼성 키스 백업(.spb, .ecsv.bak)과 네이버 주소록에서 내보낸 .csv 도 그대로 넣을 수 있습니다(잠금은 앱이 스스로 풉니다). 모바일 폰 앱이 먼저 살펴 깨진 글자, 이미 있는 똑같은 연락처, 다시 묶일 위험을 보여 줍니다. [더하기]를 누르면 모바일 폰이 손실 없는 백업을 한 뒤 새 연락처만 따로 더합니다. 모바일 폰 앱을 켜 두고 같은 와이파이에 연결해 주세요.</div>
+  <div class="sub">USB 선이 꽂혀 있으면 USB로, 안 꽂혀 있거나 끊기면 와이파이로 보냅니다(USB로 보내면 살펴본 결과와 [더하기]는 모바일 폰 화면에 나옵니다). PC에 있는 .vcf(브이시에프, 연락처 묶음 파일)나 이 앱이 만든 .json(제이슨, 손실 없는 백업 파일, 예전 모바일 폰 것도 됨)을 아래 칸에 마우스로 끌어다 놓으세요. 옛날 삼성 키스 백업(.spb, .ecsv.bak)과 네이버 주소록에서 내보낸 .csv 도 그대로 넣을 수 있습니다(잠금은 앱이 스스로 풉니다). 모바일 폰 앱이 먼저 살펴 깨진 글자, 이미 있는 똑같은 연락처, 다시 묶일 위험을 보여 줍니다. [더하기]를 누르면 모바일 폰이 손실 없는 백업을 한 뒤 새 연락처만 따로 더합니다. 모바일 폰 앱을 켜 두고 같은 와이파이에 연결해 주세요.</div>
   <div id="vcfDrop" style="margin:8px 0;padding:26px;border:3px dashed #16a34a;border-radius:14px;text-align:center;font-size:18px;font-weight:800;color:#15803d;cursor:pointer" onclick="$('#vcfFile').click()">📂 여기에 .vcf·.json·.spb·.ecsv.bak·네이버 .csv 파일을 끌어다 놓기 (또는 눌러서 고르기)</div>
   <input type="file" id="vcfFile" accept=".vcf,.json,.spb,.bak,.csv,text/vcard,text/x-vcard,application/json,text/csv" style="display:none" onchange="vcfSend(this.files[0]);this.value=''">
   <div class="pbar"><i id="vcfBar"></i></div><div id="vcfMsg" class="sub"></div>
@@ -133,7 +133,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.185';
+const VER = '0.188';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -263,7 +263,7 @@ let vcfRes = null;
 async function vcfPoll(stage){
   for (let k = 0; k < 3600; k++) { await new Promise(r => setTimeout(r, 1000));
     let st = null; try { st = await (await fetch(phone() + '/vcfst?' + auth())).json(); } catch(e){}
-    if (!st) { $('#vcfMsg').textContent = '모바일 폰 대답을 기다리는 중…'; continue; }
+    if (!st) { $('#vcfMsg').textContent = '모바일 폰 대답을 기다리는 중… (2번 칸 백업이 돌고 있으면 조금 더 걸립니다)'; continue; }
     const m = /(\d+)\s*\/\s*(\d+)/.exec(st.msg || ''); if (m) $('#vcfBar').style.width = (100 * m[1] / Math.max(1, m[2])).toFixed(1) + '%';
     $('#vcfMsg').textContent = st.msg || '';
     if (!st.busy && st.stage === stage) return st; }
@@ -287,14 +287,41 @@ async function vcfPhotos(f){
 let vcfMiss = 0;
 async function vcfPickPhotoDir(){ try { vcfPhotoDir = await showDirectoryPicker({ id: 'oldPhotos' }); } catch(e) { return; } if (vcfLastFile) vcfSend(vcfLastFile); }
 let vcfLastFile = null;
+/* Ver0.186 (대표님 지시: 6번 칸은 USB가 꽂혀 있으면 USB로도 보내야): 와이파이가 안 되면 PC 도우미가 USB로 모바일 폰에 넣는다.
+   모바일 폰 앱이 받자마자 살펴 결과를 모바일 폰 화면에 띄우고, [더하기]는 모바일 폰에서 누른다 */
+async function vcfSendUsb(f, why){
+  let u = null; try { u = await (await fetch(HELP + '/usb', { cache: 'no-store' })).json(); } catch(e) { return false; }
+  if (!u || !u.phone || !u.mtp) return false;
+  if (u.busy) return false; // USB로 다른 일(백업)을 하는 중이면 와이파이로
+  const t0 = Date.now(); $('#vcfBar').style.width = '10%';
+  $('#vcfMsg').innerHTML = (why ? '와이파이가 안 되어(' + vEsc(why).slice(0, 60) + ') ' : '') + '<b>USB로 ' + vEsc(f.name) + ' 보내는 중…</b>';
+  try { const r = await (await fetch(HELP + '/vcfusb?n=' + encodeURIComponent(f.name), { method: 'POST', body: f })).json(); if (!r.ok) throw new Error(r.err || 'USB로 보내지 못했습니다'); }
+  catch(e) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">' + vEsc(koErr(e)) + '</b> (모바일 폰 연락처는 그대로입니다)'; return false; }
+  for (let i = 0; i < 900; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    let s = null; try { s = await (await fetch(HELP + '/usb', { cache: 'no-store' })).json(); } catch(e) { continue; }
+    if (s.vcfLast && s.vcfLast.at >= t0 - 2000 && !s.busy) {
+      $('#vcfBar').style.width = s.vcfLast.ok ? '100%' : '0%';
+      $('#vcfMsg').innerHTML = s.vcfLast.ok ? '<b style="color:#15803d">✔ ' + vEsc(s.vcfLast.msg) + '</b><div class="sub">모바일 폰 앱이 지금 연락처 3만여 개와 견주어 보느라 1~3분 걸릴 수 있습니다. 결과를 보기 전에는 아무것도 넣지 않습니다.</div>' : '<b style="color:#c62828">' + vEsc(s.vcfLast.msg) + '</b>';
+      return s.vcfLast.ok; // USB가 끊겨 못 보냈으면 와이파이로 이어서
+    }
+    if (!s.phone && i > 5) return false; // Ver0.188: 보내는 도중 USB가 뽑힘 → 와이파이로
+    if (s.busy && s.msg) { $('#vcfMsg').innerHTML = '<b>' + vEsc(s.msg) + '</b>'; $('#vcfBar').style.width = Math.min(90, 10 + i) + '%'; }
+  }
+  return true;
+}
 async function vcfSend(f, again){
   vcfLastFile = f;
   if (!f) return;
   if (!PH) PH = ls('addr') || '';
-  if (!PH || !ls('tok')) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">먼저 2번에서 모바일 폰과 와이파이로 연결해 주세요 (모바일 폰 앱 [백업·되살리기] → [📶 와이파이로 PC와 주고받기]).</b>'; return; }
+  // Ver0.188 (대표님 지시): USB가 꽂혀 있으면 USB로, 안 꽂혀 있거나 끊기면 와이파이로
+  let usbTried = false;
+  if (!again) { usbTried = true; if (await vcfSendUsb(f)) return; }
+  if (!PH || !ls('tok')) { if (!usbTried && await vcfSendUsb(f)) return; $('#vcfMsg').innerHTML = '<b style="color:#c62828">와이파이로도 USB로도 모바일 폰을 찾지 못했습니다. USB 선을 꽂고 모바일 폰 알림에서 [파일 전송]을 고르시거나, 2번에서 와이파이로 연결해 주세요.</b>'; return; }
   $('#vcfBar').style.width = '5%'; $('#vcfMsg').textContent = f.name + ' 보내는 중…';
   try {
-    const r = await fetch(phone() + '/vcf?' + auth() + '&n=' + encodeURIComponent(f.name), { method: 'POST', body: f });
+    let r = null; // Ver0.188: 와이파이가 잠깐 끊기거나 모바일 폰 앱이 다시 켜지는 중이면 5초 뒤 두 번까지 다시 보낸다
+    for (let k = 0; k < 3; k++) { try { r = await fetch(phone() + '/vcf?' + auth() + '&n=' + encodeURIComponent(f.name), { method: 'POST', body: f }); break; } catch(e) { if (k === 2) throw e; $('#vcfMsg').textContent = '모바일 폰 대답이 없어 5초 뒤 다시 보냅니다 (' + (k + 1) + '/2)…'; await new Promise(z => setTimeout(z, 5000)); } }
     const j = await r.json(); if (j.err) throw new Error(j.err);
     const st = await vcfPoll('check'); if (st.err) throw new Error(st.err);
     // Ver0.169 (대표님 지시): .json 백업이면 그 백업의 원본 사진을 PC 보관 폴더(또는 고른 예전 사진원본 폴더)에서 찾아 바이트 그대로 먼저 보낸 뒤 다시 살핀다
@@ -302,7 +329,7 @@ async function vcfSend(f, again){
       const n = await vcfPhotos(f); if (n > 0) return vcfSend(f, true);
     }
     vcfShow(st.res, f);
-  } catch(e) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">' + vEsc(koErr(e)) + '</b> (모바일 폰 연락처는 그대로입니다)'; }
+  } catch(e) { if (!again && !usbTried && await vcfSendUsb(f, koErr(e))) return; $('#vcfMsg').innerHTML = '<b style="color:#c62828">' + vEsc(koErr(e)) + '</b> (모바일 폰 연락처는 그대로입니다)'; }
 }
 function vcfShow(r, f){
   vcfRes = r; $('#vcfBar').style.width = '100%';
