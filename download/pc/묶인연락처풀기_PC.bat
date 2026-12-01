@@ -995,6 +995,8 @@ function IconUpd($base) {
 try { IconUpd 'https://raw.githubusercontent.com/ds4eqm-lgtm/contact-unlink/main/' } catch { }   # 도우미가 켜질 때 한 번
 function SelfUpd($force) {
   if (([DateTime]::Now - $script:updAt).TotalMinutes -lt $(if ($force) { 3 } else { 30 })) { return }; $script:updAt = [DateTime]::Now
+  # Ver0.199 (점검: 0/10에서 멈춘 백업이 30분 동안 새 판을 막음): 하는 일이 10분 넘게 아무 소식이 없으면 멈춘 것으로 보고 끝낸 뒤 새 판으로 바꾼다. 받은 것은 PC에 남고 다음에 이어서 한다
+  if ($script:job -and $script:job.State -eq 'Running') { $stl = 0; try { $stl = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalMinutes } catch { }; if ($stl -gt 10) { try { Stop-Job $script:job; Remove-Job $script:job -Force } catch { }; $script:job = $null } }
   if (($script:job -and $script:job.State -eq 'Running') -or ($script:wjob -and $script:wjob.State -eq 'Running')) { $script:updAt = [DateTime]::Now.AddMinutes(-25); return }
   $base = 'https://raw.githubusercontent.com/ds4eqm-lgtm/contact-unlink/main/'; $html = Join-Path $D 'contact-unlink-pc.html'; $vf = Join-Path $D 'ver.txt'; $bat = Join-Path $D '묶인연락처풀기_PC.bat'
   $j = Invoke-RestMethod -Uri ($base + 'app/version.json?t=' + [DateTime]::Now.Ticks) -TimeoutSec 15
@@ -1034,8 +1036,8 @@ while ($L.IsListening) {
       # Ver0.128: 복사하다 USB가 뽑혀 멈춰 버린 일(3분 넘게 소식 없음)은 끝내서, 다시 꽂으면 새로 이어서 시작하게 한다
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
-      if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.198'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 600) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.199'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
