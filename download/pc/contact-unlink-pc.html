@@ -133,7 +133,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.190';
+const VER = '0.191';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -1019,10 +1019,20 @@ async function rGo(clean){
     rStep('r3', true, `③ 3단계 확인 끝 · ${clean ? '지우고 덮어쓰기' : '덮어쓰기 (지우지 않음)'}로 되살리기 시작함`); rStep('r4', null, '④ 보낼 파일 고르는 중 (백업 + 그 백업이 쓰는 원본 사진)…');
     const files = [x.path]; const stem = x.path.replace(/\.json$/, '');
     for (const suf of ['_글자만.vcf', '_확인결과.txt']) { try { await fileOf(stem + suf); files.push(stem + suf); } catch(e){} }
-    const d = JSON.parse(await (await fileOf(x.path)).text()); const shas = new Set();
+    // Ver0.191 (지시 31): ④ 고르는 동안에도 지금 하는 일 · % · 막대 · 지난 시간을 보여 준다
+    const t4 = Date.now(), r4 = (pc, txt) => { $('#rBar').style.width = pc.toFixed(1) + '%'; rStep('r4', null, `④ 보낼 파일 고르는 중: ${txt} · ${pc.toFixed(0)}% · 지난 시간 ${hm((Date.now() - t4) / 1000)}`); };
+    const bf = await fileOf(x.path); let txt = '';
+    { const rd = bf.stream().getReader(), dec = new TextDecoder(); let got = 0, parts = [], lastT = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; parts.push(dec.decode(value, { stream: true })); if (Date.now() - lastT > 300) { lastT = Date.now(); r4(got * 60 / Math.max(1, bf.size), `1/3 백업 파일 읽는 중 ${mb(got)} / ${mb(bf.size)}`); } }
+      parts.push(dec.decode()); txt = parts.join(''); }
+    r4(62, '2/3 백업 내용 풀어 보는 중 (큰 파일은 몇십 초)'); await new Promise(z => setTimeout(z, 50));
+    const d = JSON.parse(txt); txt = ''; const shas = new Set();
     for (const t of Object.values(d.tables || {})) for (const row of t) for (const v of Object.values(row)) if (typeof v === 'string' && v.startsWith('b:')) shas.add(v.split(':')[1]);
     for (const p of d.display_photos || []) shas.add(p.sha256);
-    const pm = await photoMap(); for (const s of shas) { const h = pm.get(s); if (h) files.push(PHOTO + '/' + h.name); }
+    r4(70, `3/3 원본 사진 ${shas.size.toLocaleString()}장 찾는 중 (PC 보관 폴더 사진원본)`);
+    const pm = new Map(); try { const pd = await dirOf(PHOTO); let n = 0, lastT = 0; for await (const [nm, h] of pd.entries()) { const s = nameSha(nm); if (s) pm.set(s, h); n++; if (Date.now() - lastT > 300) { lastT = Date.now(); r4(70 + 29 * Math.min(1, n / Math.max(1, shas.size)), `3/3 원본 사진 찾는 중 ${n.toLocaleString()}장 살핌 (필요한 것 ${shas.size.toLocaleString()}장)`); } } } catch(e){}
+    for (const s of shas) { const h = pm.get(s); if (h) files.push(PHOTO + '/' + h.name); }
+    r4(100, `고르기 끝: 백업 1개 + 원본 사진 ${(files.length - 1).toLocaleString()}장 → PC 도우미가 USB로 보냅니다`);
     rRun.count = (d.tables.raw_contacts || []).length; rRun.photos = shas.size;
     const r = await fetch(HELP + '/tophone', { method: 'POST', body: JSON.stringify({ name: x.name, files, root: rootPath || '', clean: !!clean }) }); const j = await r.json();
     if (!j.ok) throw new Error(j.err || 'PC 도우미가 보내기를 시작하지 못했습니다 (도우미가 예전 판이면 바탕화면 아이콘으로 다시 켜 주세요)');
