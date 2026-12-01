@@ -9,7 +9,7 @@ if /i "%~1"=="/debug" (powershell -NoProfile -ExecutionPolicy Bypass -NoExit -Co
 powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "$s=[IO.File]::ReadAllText($env:SELF,[Text.Encoding]::UTF8); $m='#=='+'PS=='; iex $s.Substring($s.LastIndexOf($m)+$m.Length)"
 exit /b
 #==PS==
-$ErrorActionPreference = 'SilentlyContinue'; $DBG = ($env:BG -eq '/debug'); if ($DBG) { $ErrorActionPreference = 'Continue'; Write-Host '묶인 연락처 풀기 PC 실행기 점검 (Ver0.191)' }
+$ErrorActionPreference = 'SilentlyContinue'; $DBG = ($env:BG -eq '/debug'); if ($DBG) { $ErrorActionPreference = 'Continue'; Write-Host '묶인 연락처 풀기 PC 실행기 점검 (Ver0.192)' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $D = Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC'
 New-Item -ItemType Directory -Force -Path $D | Out-Null
@@ -601,24 +601,56 @@ $send = {
   $topF = $top.GetFolder; $ph = $null
   $srcs = @((Join-Path $T '묶인연락처풀기'))
   if ($b.root) { $srcs += $b.root; $srcs += (Join-Path $b.root '묶인연락처풀기') }
-  $n = 0; $skip = 0; $bad = 0; $bytes = 0; $t0 = [DateTime]::Now; $tot = $b.files.Count
+  $n = 0; $skip = 0; $bad = 0; $bytes = 0; $t0 = [DateTime]::Now; $tot = $b.files.Count; $stopF = Join-Path $T '.stop'
+  # Ver0.192 (대표님: 5번이 5만 장을 한 장씩 보내 7시간): 사진을 한 장씩 USB(MTP)로 보내면 초당 2장뿐이다.
+  #  ① 모바일 폰에 이미 있는 원본 사진(같은 이름 = 지문값, 같은 크기)은 보내지 않는다(같은 모바일 폰이면 거의 다 있음)
+  #  ② 없는 사진만 zip(압축 안 함) 몇 개로 묶어 보낸다. 모바일 폰 앱이 하나씩 꺼내 지문값·크기를 확인하고 바이트 그대로 사진원본에 넣는다
+  $have = @{}
+  function HaveScan($fo, $tag) { $k = 0; foreach ($x in $fo.Items()) { $k++; try { $have[$x.Name] = [int64]$x.Size } catch { }; if ($k % 1000 -eq 0) { St @{ busy = $true; phase = 'send'; done = 0; total = $tot; msg = "모바일 폰에 이미 있는 원본 사진 확인 중 ($tag) ${k}장" } }; if (Test-Path $stopF) { return } } }
+  St @{ busy = $true; phase = 'send'; done = 0; total = $tot; msg = '모바일 폰에 이미 있는 원본 사진을 확인하는 중…' }
+  try { $cuIt = $dl.GetFolder.ParseName('묶인연락처풀기'); if ($cuIt) { foreach ($pn in @('.사진원본', '사진원본')) { $pIt = $cuIt.GetFolder.ParseName($pn); if ($pIt) { HaveScan $pIt.GetFolder '모바일 폰 백업 폴더' } } } } catch { }
+  try { $pIt = $topF.ParseName('사진원본'); if ($pIt) { HaveScan $pIt.GetFolder '지난번에 보낸 것' } } catch { }
+  $pack = New-Object System.Collections.ArrayList
   foreach ($rel in $b.files) {
+    if (Test-Path $stopF) { break }
     $src = $null; foreach ($s0 in $srcs) { $c = Join-Path $s0 ($rel -replace '/', '\'); if (Test-Path -LiteralPath $c) { $src = $c; break } }
     $n++
     if (-not $src) { $bad++; continue }
-    $isPh = $rel.StartsWith('사진원본/')
-    if ($isPh -and -not $ph) { $phIt = Sub $topF '사진원본'; if ($phIt) { $ph = $phIt.GetFolder } }
-    $tf = $(if ($isPh) { $ph } else { $topF }); if (-not $tf) { $bad++; continue }
     $nm = Split-Path $src -Leaf; $len = (Get-Item -LiteralPath $src).Length
-    $have = $tf.ParseName($nm)
-    if ($have -and [int64]("0" + $have.ExtendedProperty('System.Size')) -eq $len) { $skip++ }
-    else {
-      $tf.CopyHere($src, 4 + 16 + 512 + 1024)
-      $ok = $false; for ($w = 0; $w -lt 600; $w++) { Start-Sleep -Milliseconds 200; $it = $tf.ParseName($nm); if ($it -and [int64]("0" + $it.ExtendedProperty('System.Size')) -eq $len) { $ok = $true; break } }
-      if ($ok) { $bytes += $len } else { $bad++ }
+    if ($rel.StartsWith('사진원본/')) {
+      if ($have.ContainsKey($nm) -and $have[$nm] -eq $len) { $skip++ } else { [void]$pack.Add(@($src, $nm, $len)) }
+    } else {
+      $have2 = $topF.ParseName($nm)
+      if ($have2 -and [int64]("0" + $have2.ExtendedProperty('System.Size')) -eq $len) { $skip++ }
+      else {
+        $topF.CopyHere($src, 4 + 16 + 512 + 1024)
+        $ok = $false; $wMax = 600 + [int]($len / 200KB); for ($w = 0; $w -lt $wMax; $w++) { Start-Sleep -Milliseconds 200; $it = $topF.ParseName($nm); if ($it -and [int64]("0" + $it.ExtendedProperty('System.Size')) -eq $len) { $ok = $true; break } }
+        if ($ok) { $bytes += $len } else { $bad++ }
+      }
     }
-    if ($n % 5 -eq 0 -or $n -eq $tot) { $sec = ([DateTime]::Now - $t0).TotalSeconds; St @{ busy = $true; phase = 'send'; done = $n; total = $tot; msg = "모바일 폰으로 보내는 중 $n / ${tot}개 ($([math]::Round($bytes/1MB,1))MB, 초당 $([math]::Round($bytes/1MB/[math]::Max($sec,0.1),1))MB, 이미 있던 것 ${skip}개)" + $(if ($bad) { " · 문제 ${bad}개" } else { '' }) } }
+    if ($n % 200 -eq 0 -or $n -eq $tot) { St @{ busy = $true; phase = 'send'; done = $n; total = $tot; msg = "보낼 것 고르는 중 $n / ${tot}개 (모바일 폰에 이미 있는 사진 ${skip}장은 보내지 않음, 보낼 사진 $($pack.Count)장)" } }
   }
+  if ($pack.Count -gt 0 -and -not (Test-Path $stopF)) {
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $zd = Join-Path $env:TEMP ('cu_zip_' + [Guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Force -Path $zd | Out-Null
+    $stamp = [DateTime]::Now.ToString('yyyyMMddHHmmss'); $zi = 0; $pi = 0; $pt = $pack.Count; $sentPh = 0
+    while ($pi -lt $pt -and -not (Test-Path $stopF)) {
+      $zi++; $zn = '사진묶음_' + $stamp + $zi.ToString('000') + '.zip'; $zp = Join-Path $zd $zn
+      $za = [IO.Compression.ZipFile]::Open($zp, 'Create'); $zb = 0; $zc = 0
+      while ($pi -lt $pt -and $zc -lt 3000 -and $zb -lt 400MB) {
+        $it0 = $pack[$pi]; [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $it0[0], $it0[1], [IO.Compression.CompressionLevel]::NoCompression); $zb += $it0[2]; $zc++; $pi++
+        if ($zc % 200 -eq 0) { St @{ busy = $true; phase = 'send'; done = $sentPh; total = $pt; msg = "원본 사진을 묶는 중 (묶음 $zi): $pi / ${pt}장 · 모바일 폰에 이미 있는 ${skip}장은 보내지 않음" } }
+      }
+      $za.Dispose(); $zl = (Get-Item -LiteralPath $zp).Length
+      St @{ busy = $true; phase = 'send'; done = $sentPh; total = $pt; msg = "모바일 폰으로 보내는 중: 묶음 $zi ($([math]::Round($zl/1MB,1))MB, 사진 ${zc}장) · 지금까지 $sentPh / ${pt}장" }
+      $topF.CopyHere($zp, 4 + 16 + 512 + 1024); $t1 = [DateTime]::Now
+      $ok = $false; $wMax = 600 + [int]($zl / 100KB); for ($w = 0; $w -lt $wMax; $w++) { Start-Sleep -Milliseconds 200; $it = $topF.ParseName($zn); if ($it -and [int64]("0" + $it.ExtendedProperty('System.Size')) -eq $zl) { $ok = $true; break }; if ($w % 10 -eq 0) { $sec = ([DateTime]::Now - $t1).TotalSeconds; St @{ busy = $true; phase = 'send'; done = $sentPh; total = $pt; msg = "모바일 폰으로 보내는 중: 묶음 $zi ($([math]::Round($zl/1MB,1))MB, 사진 ${zc}장) · $([int]$sec)초째 · 지금까지 $sentPh / ${pt}장" } } }
+      Remove-Item -LiteralPath $zp -Force -ErrorAction SilentlyContinue
+      if ($ok) { $bytes += $zl; $sentPh += $zc } else { $bad += $zc }
+    }
+    Remove-Item -LiteralPath $zd -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  if (Test-Path $stopF) { Remove-Item $stopF -Force -ErrorAction SilentlyContinue; St @{ busy = $false; done = $n; total = $tot; sendLast = @{ ok = $false; at = (Now); msg = '멈췄습니다 (멈춤 단추). 모바일 폰 연락처는 그대로입니다. 다시 하려면 [시작]을 누르세요' } }; return }
   if ($bad -eq 0) {
     $mk = Join-Path $env:TEMP '_보내기끝.txt'; [IO.File]::WriteAllText($mk, "$($b.name)" + $(if ($b.clean) { "`nclean" } else { '' }), (New-Object Text.UTF8Encoding($false)))
     $topF.CopyHere($mk, 4 + 16 + 512 + 1024); Start-Sleep -Seconds 2
@@ -943,7 +975,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.191'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.192'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
