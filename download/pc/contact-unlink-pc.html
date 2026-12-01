@@ -96,7 +96,8 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 
 <div class="card" id="vcfCard">
   <b>6. VCF·JSON 더하기 (모바일 폰의 기존 연락처는 하나도 지우지 않음)</b>
-  <div class="sub">USB 선이 꽂혀 있으면 USB로, 안 꽂혀 있거나 끊기면 와이파이로 보냅니다(USB로 보내면 살펴본 결과와 [더하기]는 모바일 폰 화면에 나옵니다). PC에 있는 .vcf(브이시에프, 연락처 묶음 파일)나 이 앱이 만든 .json(제이슨, 손실 없는 백업 파일, 예전 모바일 폰 것도 됨)을 아래 칸에 마우스로 끌어다 놓으세요. 옛날 삼성 키스 백업(.spb, .ecsv.bak)과 네이버 주소록에서 내보낸 .csv 도 그대로 넣을 수 있습니다(잠금은 앱이 스스로 풉니다). 모바일 폰 앱이 먼저 살펴 깨진 글자, 이미 있는 똑같은 연락처, 다시 묶일 위험을 보여 줍니다. [더하기]를 누르면 모바일 폰이 손실 없는 백업을 한 뒤 새 연락처만 따로 더합니다. 모바일 폰 앱을 켜 두고 같은 와이파이에 연결해 주세요.</div>
+  <div class="sub" style="background:#f0fdf4;padding:6px 10px;border-radius:8px;margin:4px 0"><b>Ver0.194:</b> 여러 파일을 한꺼번에 놓아도 됩니다. 모바일 폰이 이어져 있지 않아도 먼저 PC 보관함(보관 폴더\6번_더할파일)에 모아 둡니다. 모바일 폰이 USB나 같은 와이파이로 이어지면 한꺼번에 옮기고, 모바일 폰 앱이 차례로 살펴 저절로 더합니다(이미 있는 똑같은 것은 건너뜀, 먼저 백업, 기존 연락처는 그대로). 끊기면 남은 파일은 PC에 그대로 있다가 다시 이어지면 이어서 합니다.</div>
+  <div class="sub">USB 선이 꽂혀 있으면 USB로, 안 꽂혀 있거나 끊기면 와이파이로 보냅니다. PC에 있는 .vcf(브이시에프, 연락처 묶음 파일)나 이 앱이 만든 .json(제이슨, 손실 없는 백업 파일, 예전 모바일 폰 것도 됨)을 아래 칸에 마우스로 끌어다 놓으세요. 옛날 삼성 키스 백업(.spb, .ecsv.bak)과 네이버 주소록에서 내보낸 .csv 도 그대로 넣을 수 있습니다(잠금은 앱이 스스로 풉니다). 모바일 폰 앱이 먼저 살펴 깨진 글자, 이미 있는 똑같은 연락처, 다시 묶일 위험을 보여 줍니다. [더하기]를 누르면 모바일 폰이 손실 없는 백업을 한 뒤 새 연락처만 따로 더합니다. 모바일 폰 앱을 켜 두고 같은 와이파이에 연결해 주세요.</div>
   <div id="vcfDrop" style="margin:8px 0;padding:26px;border:3px dashed #16a34a;border-radius:14px;text-align:center;font-size:18px;font-weight:800;color:#15803d;cursor:pointer" onclick="$('#vcfFile').click()">📂 여기에 .vcf·.json·.spb·.ecsv.bak·네이버 .csv 파일을 끌어다 놓기 (또는 눌러서 고르기)</div>
   <input type="file" id="vcfFile" accept=".vcf,.json,.spb,.bak,.csv,text/vcard,text/x-vcard,application/json,text/csv" multiple style="display:none" onchange="vcfQueue(this.files);this.value=''">
   <div id="vcfQ"></div><div class="pbar"><i id="vcfBar"></i></div><div id="vcfMsg" class="sub"></div><div id="vcfLog" class="sub"></div>
@@ -133,7 +134,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.193';
+const VER = '0.194';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -292,6 +293,7 @@ let vcfLastFile = null;
    와이파이: [더하기]가 끝나거나 [취소]를 누르면 다음 파일을 저절로 보낸다. USB: 모바일 폰 화면에서 [더하기]를 누른 뒤 PC의 [다음 파일 보내기]를 누른다 */
 let vcfQ = [], vcfQn = 0, vcfViaUsb = false;
 function vcfQueue(list){ const fs = Array.from(list || []).filter(f => f && f.size >= 0); if (!fs.length) return;
+  if (window.HWok) { vqAdd(fs); return; } // Ver0.194: PC 도우미가 켜져 있으면 PC 보관함에 모아 두었다가 이어지면 한꺼번에
   if (vcfQ.length || vcfRes) { vcfQ.push(...fs); vcfQn += fs.length; vcfQLine(); return; } // 하는 중이면 뒤에 붙인다
   vcfQ = fs.slice(1); vcfQn = fs.length; vcfSend(fs[0]); }
 function vcfQLine(){ const e = document.getElementById('vcfQ'); if (!e) return;
@@ -373,6 +375,79 @@ async function vcfGo(){
   ['dragenter', 'dragover'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.style.background = '#dcfce7'; }));
   ['dragleave', 'drop'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.style.background = ''; }));
   d.addEventListener('drop', e => { vcfQueue(e.dataTransfer.files); }); })();
+// ---------- Ver0.194 (대표님 지시): 6번 PC 보관함 → 모바일 폰이 이어지면 한꺼번에 옮겨 차례로 저절로 더하기 ----------
+let vqFiles = [], vqBusy = false, vqWait = 0, vqDir = '';
+async function vqAdd(fs){
+  $('#vcfBar').style.width = '0%';
+  for (let i = 0; i < fs.length; i++) {
+    $('#vcfMsg').innerHTML = `<b>지금 하는 일: PC 보관함에 모으는 중 ${i + 1} / ${fs.length}: ${vEsc(fs[i].name)}</b> (모바일 폰 연결은 필요 없습니다)`;
+    try { const j = await (await fetch(HELP + '/vqput?n=' + encodeURIComponent(fs[i].name), { method: 'POST', body: fs[i] })).json(); if (!j.ok) throw new Error('보관하지 못했습니다'); }
+    catch(e) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">' + vEsc(fs[i].name) + ': PC 보관함에 넣지 못했습니다 (' + vEsc(koErr(e)) + ')</b>'; }
+    $('#vcfBar').style.width = ((i + 1) * 100 / fs.length).toFixed(0) + '%';
+  }
+  $('#vcfMsg').innerHTML = `<b style="color:#15803d">✔ PC 보관함에 ${fs.length}개를 모았습니다.</b> 모바일 폰이 USB나 같은 와이파이로 이어지면 저절로 한꺼번에 옮겨 차례로 더합니다.`;
+  vqWait = 0; await vqRefresh(); vqPump();
+}
+async function vqRefresh(){
+  try { const j = await hget('/vqlist?t=' + Date.now()); vqFiles = j.files || []; vqDir = j.dir || ''; } catch(e) { return; }
+  const e = document.getElementById('vcfQ'); if (!e) return;
+  if (!vqFiles.length) { if (!vcfQ.length) e.innerHTML = ''; return; }
+  const conn = U && U.phone && U.mtp ? 'USB로 이어져 있습니다' : ls('tok') && ls('addr') ? '와이파이 짝이 있습니다 (모바일 폰 앱이 켜져 있으면 와이파이로 보냅니다)' : '모바일 폰이 아직 이어지지 않았습니다';
+  e.innerHTML = `<div style="margin:6px 0;padding:8px 10px;background:#eff6ff;border-radius:8px">📚 <b>PC 보관함 ${vqFiles.length}개</b> (모바일 폰으로 옮기기 전) · ${conn}<br>` +
+    vqFiles.map((f, i) => `<span style="display:inline-block;margin:2px 6px 2px 0">• ${vEsc(f.n)} (${mb(f.size)}) <button class="sm" title="보관함에서 뺍니다. 지우지 않고 6번_더할파일\\뺀것 폴더로 옮깁니다" onclick="vqDel(${i})">빼기</button></span>`).join('') +
+    `<div class="row" style="margin-top:4px"><button class="pri" ${vqBusy ? 'disabled' : ''} onclick="vqWait=0;vqPump(true)">▶ 지금 모바일 폰으로 옮겨 더하기</button></div><div class="sub">보관 위치: ${vEsc(vqDir)}</div></div>`;
+}
+function vqDel(i){ const f = vqFiles[i]; if (f) hget('/vqdel?n=' + encodeURIComponent(f.n)).then(vqRefresh); }
+async function vqPump(now){
+  if (vqBusy || !window.HWok) return; await vqRefresh(); if (!vqFiles.length) return;
+  if (!now && Date.now() < vqWait) return;
+  if (rRun || getting || nRun || vcfRes || vcfQ.length || (U && U.busy)) { if (now) $('#vcfMsg').innerHTML = '<b>다른 일(백업·되살리기)이 끝나면 저절로 옮깁니다</b>'; return; }
+  vqBusy = true; vqRefresh();
+  try {
+    if (U && U.phone && U.mtp) await vqUsb();
+    else if (ls('tok') && ls('addr')) { PH = ls('addr'); const h = await hello(PH, 3000); if (h) await vqWifi(); else if (now) $('#vcfMsg').innerHTML = '<b>모바일 폰이 와이파이에 보이지 않습니다. 모바일 폰 앱을 켜 두시거나 USB 선을 꽂아 주세요. 파일은 PC 보관함에 그대로 있습니다</b>'; }
+    else if (now) $('#vcfMsg').innerHTML = '<b>모바일 폰이 이어지지 않았습니다. USB 선을 꽂고 [파일 전송]을 고르시거나, 2번에서 와이파이로 짝을 맺어 주세요. 파일은 PC 보관함에 그대로 있습니다</b>';
+  } catch(e) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">' + vEsc(koErr(e)) + '</b> 파일은 PC 보관함에 그대로 있고, 다시 이어지면 이어서 합니다 (기존 연락처는 그대로입니다)'; vqWait = Date.now() + 30000; }
+  vqBusy = false; vqRefresh();
+}
+async function vqUsb(){
+  const n = vqFiles.length, t0 = Date.now(); $('#vcfBar').style.width = '5%';
+  $('#vcfMsg').innerHTML = `<b>지금 하는 일: USB로 연락처 파일 ${n}개를 한꺼번에 모바일 폰으로 옮기는 중…</b>`;
+  const r = await hget('/vqusb', true); if (!r.ok) throw new Error(r.err || 'USB로 보내기를 시작하지 못했습니다');
+  for (let i = 0; i < 900; i++) {
+    await new Promise(z => setTimeout(z, 2000)); const s = U || {};
+    if (s.vcfLast && s.vcfLast.at >= t0 - 2000 && !s.busy) {
+      $('#vcfBar').style.width = s.vcfLast.ok ? '100%' : '0%';
+      $('#vcfMsg').innerHTML = s.vcfLast.ok ? '<b style="color:#15803d">✔ ' + vEsc(s.vcfLast.msg) + '</b><div class="sub">결과(파일마다 기존 + 새 = 합계)는 모바일 폰 앱 화면에 나옵니다.</div>' : '<b style="color:#c62828">' + vEsc(s.vcfLast.msg) + '</b>';
+      if (s.vcfLast.ok) $('#vcfLog').insertAdjacentHTML('afterbegin', `<div style="margin:6px 0;padding:6px 10px;border:1px solid #e5e7eb;border-radius:8px">✔ ${new Date().toLocaleTimeString()} USB로 ${n}개 옮김 → 모바일 폰이 차례로 더함</div>`);
+      else vqWait = Date.now() + 30000;
+      return;
+    }
+    if (s.busy && s.msg) { $('#vcfMsg').innerHTML = '<b>지금 하는 일: ' + vEsc(s.msg) + '</b>'; if (s.total) $('#vcfBar').style.width = Math.max(5, 100 * (s.done || 0) / s.total).toFixed(0) + '%'; }
+  }
+}
+async function vqWifi(){
+  const list = vqFiles.slice(), n = list.length;
+  for (let i = 0; i < n; i++) {
+    const f = list[i], tag = `파일 ${i + 1} / ${n} · ${vEsc(f.n)}`;
+    $('#vcfBar').style.width = (i * 100 / n).toFixed(0) + '%'; $('#vcfMsg').innerHTML = `<b>지금 하는 일: 와이파이로 옮기는 중 · ${tag}</b>`;
+    const blob = await (await fetch(HELP + '/vqget?n=' + encodeURIComponent(f.n))).blob(); const file = new File([blob], f.n);
+    let r = null; for (let k = 0; k < 3; k++) { try { r = await fetch(phone() + '/vcf?' + auth() + '&n=' + encodeURIComponent(f.n), { method: 'POST', body: file }); break; } catch(e) { if (k === 2) throw new Error('와이파이가 끊겼습니다'); await new Promise(z => setTimeout(z, 5000)); } }
+    const j = await r.json(); if (j.err) throw new Error(j.err);
+    $('#vcfMsg').innerHTML = `<b>지금 하는 일: 모바일 폰이 살피는 중 · ${tag}</b>`;
+    let st = await vcfPoll('check'); if (st.err) throw new Error(st.err);
+    if (st.res && st.res.json && st.res.photosHave < st.res.photos) { const m = await vcfPhotos(file); if (m > 0) { await fetch(phone() + '/vcf?' + auth() + '&n=' + encodeURIComponent(f.n), { method: 'POST', body: file }); st = await vcfPoll('check'); if (st.err) throw new Error(st.err); } }
+    const res = st.res || {};
+    if (res.bad) { $('#vcfLog').insertAdjacentHTML('afterbegin', `<div style="margin:6px 0;padding:6px 10px;border:1px solid #fecaca;border-radius:8px;color:#c62828">✖ ${vEsc(f.n)}: ${vEsc(res.bad)} (6번_더할파일\못한것 으로 옮김)</div>`); await hget('/vqdone?r=bad&n=' + encodeURIComponent(f.n)); continue; }
+    $('#vcfMsg').innerHTML = `<b>지금 하는 일: 모바일 폰이 백업한 뒤 더하는 중 · ${tag}</b> (파일 안 ${res.read}개, 이미 있는 똑같은 것 ${res.same}개는 건너뜀)`;
+    const g = await (await fetch(phone() + '/vcfgo?' + auth() + '&s=1')).json(); if (g.err) throw new Error(g.err);
+    const st2 = await vcfPoll('add'); if (st2.err) throw new Error(st2.err); const a = st2.res || {};
+    $('#vcfLog').insertAdjacentHTML('afterbegin', `<div style="margin:6px 0;padding:6px 10px;border:1px solid #bbf7d0;border-radius:8px">✔ ${vEsc(f.n)}: 기존 ${(a.before || 0).toLocaleString()} + 새 ${(a.added || 0).toLocaleString()} = 합계 ${(a.after || 0).toLocaleString()}${a.skipped ? ` (이미 있던 똑같은 것 ${a.skipped}개 건너뜀)` : ''}</div>`);
+    await hget('/vqdone?n=' + encodeURIComponent(f.n)); await vqRefresh();
+  }
+  $('#vcfBar').style.width = '100%'; $('#vcfMsg').innerHTML = `<b style="color:#15803d">✔ 와이파이로 ${n}개를 차례로 더했습니다. 기존 연락처는 하나도 지우거나 바꾸지 않았습니다 (더하기 전마다 백업)</b>`;
+}
+setInterval(() => { vqPump().catch(() => {}); }, 6000);
 function phone(){ return 'http://' + PH; }
 async function connect(){
   const f = await findPhone();

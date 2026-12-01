@@ -694,6 +694,47 @@ $sendVcf = {
   $tf.CopyHere($mk, 4 + 16 + 512 + 1024); Start-Sleep -Seconds 2
   St @{ busy = $false; vcfLast = @{ ok = $true; at = (Now); msg = "USB로 $name 를 모바일 폰에 보냈습니다. 모바일 폰 앱 화면에 살펴본 결과가 나오면 [➕ 더하기]를 눌러 주세요 (앱이 켜져 있어야 합니다)" } }
 }
+# ---------- Ver0.194 (대표님 지시: 6번에 놓은 파일들은 PC에 모아 두었다가 모바일 폰이 이어지면 한꺼번에 옮겨 차례로 더하기) ----------
+# 보관 폴더\6번_더할파일 에 있는 파일을 모두 USB로 모바일 폰 Download\묶인연락처풀기_PC에서\가져올파일 에 넣고(크기 확인),
+# _더하기파일.txt = 첫 파일 / 보낸 시각 / auto / 나머지 파일 → 모바일 폰 앱이 차례로 살피고 저절로 더한다(기존 연락처는 그대로). 다 건너간 파일은 6번_더할파일\보낸것 으로 옮긴다.
+$sendVcfAll = {
+  param($SF, $finderText, $vq)
+  . ([ScriptBlock]::Create($finderText))
+  function Now { return [DateTimeOffset]::Now.ToUnixTimeMilliseconds() }
+  function St($o) { try { if (Test-Path $SF) { $old = Get-Content $SF -Raw -Encoding UTF8 | ConvertFrom-Json; if ($old.last -and -not $o.last) { $o.last = $old.last } } } catch { }; [IO.File]::WriteAllText($SF, ($o | ConvertTo-Json -Compress -Depth 4), [Text.Encoding]::UTF8) }
+  function Sub($f, $name) {
+    $it = $f.ParseName($name); if ($it) { return $it }
+    try { $f.NewFolder($name) } catch { }
+    for ($w = 0; $w -lt 50 -and -not $it; $w++) { Start-Sleep -Milliseconds 200; $it = $f.ParseName($name) }
+    if (-not $it) { $tmp = Join-Path $env:TEMP ('cu_mk_' + [Guid]::NewGuid().ToString('N')); $tf = Join-Path $tmp $name; New-Item -ItemType Directory -Force -Path $tf | Out-Null; New-Item -ItemType File -Force -Path (Join-Path $tf '.keep') | Out-Null; $f.CopyHere($tf, 4 + 16 + 512 + 1024); for ($w = 0; $w -lt 100 -and -not $it; $w++) { Start-Sleep -Milliseconds 300; $it = $f.ParseName($name) } }
+    return $it
+  }
+  $fs = @(Get-ChildItem -LiteralPath $vq -File | Where-Object { $_.Name -notlike '*.받는중' } | Sort-Object LastWriteTime); $n = $fs.Count
+  if ($n -eq 0) { St @{ busy = $false; vcfLast = @{ ok = $true; at = (Now); msg = '보낼 파일이 없습니다' } }; return }
+  $sh = New-Object -ComObject Shell.Application
+  St @{ busy = $true; phase = 'vcf'; done = 0; total = $n; msg = "USB로 연락처 파일 ${n}개 보내는 중: 모바일 폰 Download 폴더를 찾는 중…" }
+  $dl = FindDL $sh
+  if (-not $dl) { St @{ busy = $false; vcfLast = @{ ok = $false; at = (Now); msg = '모바일 폰의 Download 폴더를 찾지 못했습니다. 모바일 폰 알림에서 [파일 전송]을 골라 주세요. 파일은 PC에 그대로 있습니다' } }; return }
+  $top = Sub $dl.GetFolder '묶인연락처풀기_PC에서'; if ($top) { $top = Sub $top.GetFolder '가져올파일' }
+  if (-not $top) { St @{ busy = $false; vcfLast = @{ ok = $false; at = (Now); msg = '모바일 폰에 가져올파일 폴더를 만들지 못했습니다. 파일은 PC에 그대로 있습니다' } }; return }
+  $tf = $top.GetFolder; $k = 0
+  foreach ($f in $fs) {
+    $k++; $len = $f.Length; $it = $tf.ParseName($f.Name)
+    if (-not ($it -and [int64]("0" + $it.ExtendedProperty('System.Size')) -eq $len)) {
+      St @{ busy = $true; phase = 'vcf'; done = $k - 1; total = $n; msg = "USB로 보내는 중 $k / ${n}: $($f.Name) ($([math]::Round($len/1MB,1))MB)" }
+      $tf.CopyHere($f.FullName, 4 + 16 + 512 + 1024)
+      $ok = $false; for ($w = 0; $w -lt 900; $w++) { Start-Sleep -Milliseconds 200; $it = $tf.ParseName($f.Name); if ($it -and [int64]("0" + $it.ExtendedProperty('System.Size')) -eq $len) { $ok = $true; break } }
+      if (-not $ok) { St @{ busy = $false; vcfLast = @{ ok = $false; at = (Now); msg = "USB가 끊겨 $($f.Name) 를 다 보내지 못했습니다. 파일은 PC에 그대로 있고, 다시 이어지면 저절로 이어서 보냅니다" } }; return }
+    }
+  }
+  $mkd = Join-Path $env:TEMP ('cu_vm_' + [Guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Force -Path $mkd | Out-Null
+  $mk = Join-Path $mkd '_더하기파일.txt'; $rest = @($fs | Select-Object -Skip 1 | ForEach-Object { $_.Name })
+  [IO.File]::WriteAllText($mk, "$($fs[0].Name)`n$(Now)`nauto" + $(if ($rest.Count) { "`n" + ($rest -join "`n") } else { '' }), (New-Object Text.UTF8Encoding($false)))
+  $tf.CopyHere($mk, 4 + 16 + 512 + 1024); Start-Sleep -Seconds 2
+  $sent = Join-Path $vq '보낸것'; New-Item -ItemType Directory -Force -Path $sent | Out-Null
+  foreach ($f in $fs) { try { Move-Item -LiteralPath $f.FullName -Destination (Join-Path $sent $f.Name) -Force } catch { } }
+  St @{ busy = $false; vcfLast = @{ ok = $true; batch = $true; at = (Now); msg = "USB로 연락처 파일 ${n}개를 모바일 폰에 옮겼습니다. 모바일 폰 앱이 차례로 살피고 저절로 더합니다 (앱이 켜져 있어야 합니다. 꺼져 있었으면 켜는 대로 시작합니다). 기존 연락처는 그대로입니다" } }
+}
 # ---------- Ver0.116: PC판 창이 닫혀 있어도(윈도우 시작 때 저절로 켜짐) 도우미가 직접 와이파이로 모바일 폰 백업을 받는다 ----------
 # 모바일 폰 주소·열쇠·보관 폴더는 PC판 창이 /wifiset 으로 알려 준 것(wifi.json)을 쓴다. 바뀐 것만 받는다(크기 + SHA-256 지문값, 사진은 이름의 지문값).
 # 받은 바이트는 지문값을 확인한 뒤에만 제자리에 놓는다. PC판 창이 열려 있으면(2분 안에 물었으면) 창이 받으므로 도우미는 쉰다.
@@ -992,7 +1033,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.193'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.194'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
@@ -1046,6 +1087,29 @@ while ($L.IsListening) {
     } elseif ($path -eq '/resstop' -or $path -eq '/resgo' -or $path -eq '/resdone') {   # Ver0.193: PC판 창이 와이파이로 이어 보내는 동안은 USB 이어하기를 쉬고, 다 보내면 이어하기 기록을 지운다
       $script:resHold = ($path -eq '/resstop'); if ($path -eq '/resdone') { Remove-Item (Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC\보내기이어하기.json') -Force -ErrorAction SilentlyContinue }
       Reply $ctx @{ ok = $true }
+    } elseif ($path -like '/vq*') {   # Ver0.194: 6번 칸 PC 보관함 (모바일 폰 연결 없이 모아 두기)
+      $vq = Join-Path (Target) '6번_더할파일'; New-Item -ItemType Directory -Force -Path $vq | Out-Null
+      $m1 = [regex]::Match($ctx.Request.Url.Query, 'n=([^&]*)'); $nm = $(if ($m1.Success) { ([Uri]::UnescapeDataString($m1.Groups[1].Value.Replace('+', ' ')) -replace '[\\/:*?"<>|]', '_').Trim() } else { '' })
+      if ($path -eq '/vqput') {
+        if (-not $nm) { $nm = 'PC에서보낸연락처.vcf' }
+        $vp = Join-Path $vq $nm; $tmpP = $vp + '.받는중'; $fs = [IO.File]::Create($tmpP); $ctx.Request.InputStream.CopyTo($fs); $fs.Close()
+        if (Test-Path -LiteralPath $vp) { if ((Get-Item -LiteralPath $vp).Length -eq (Get-Item -LiteralPath $tmpP).Length) { Remove-Item -LiteralPath $tmpP -Force } else { $b0 = [IO.Path]::GetFileNameWithoutExtension($nm); $e0 = [IO.Path]::GetExtension($nm); $i0 = 2; while (Test-Path -LiteralPath (Join-Path $vq "$b0 ($i0)$e0")) { $i0++ }; $nm = "$b0 ($i0)$e0"; Move-Item -LiteralPath $tmpP -Destination (Join-Path $vq $nm) } } else { Move-Item -LiteralPath $tmpP -Destination $vp }
+        Reply $ctx @{ ok = $true; n = $nm }
+      } elseif ($path -eq '/vqlist') {
+        $l = @(Get-ChildItem -LiteralPath $vq -File | Where-Object { $_.Name -notlike '*.받는중' } | Sort-Object LastWriteTime | ForEach-Object { @{ n = $_.Name; size = $_.Length } })
+        Reply $ctx @{ ok = $true; dir = $vq; files = $l; busy = [bool]($job -and $job.State -eq 'Running') }
+      } elseif ($path -eq '/vqget') {
+        $vp = Join-Path $vq $nm; $bb = [IO.File]::ReadAllBytes($vp)
+        $ctx.Response.Headers.Add('Access-Control-Allow-Origin', '*'); $ctx.Response.Headers.Add('Access-Control-Allow-Private-Network', 'true'); $ctx.Response.ContentType = 'application/octet-stream'; $ctx.Response.OutputStream.Write($bb, 0, $bb.Length); $ctx.Response.Close()
+      } elseif ($path -eq '/vqdone') {
+        $sub = $(if ($ctx.Request.Url.Query -match 'r=bad') { '못한것' } else { '끝낸것' }); $sd = Join-Path $vq $sub; New-Item -ItemType Directory -Force -Path $sd | Out-Null
+        try { Move-Item -LiteralPath (Join-Path $vq $nm) -Destination (Join-Path $sd $nm) -Force } catch { }; Reply $ctx @{ ok = $true }
+      } elseif ($path -eq '/vqdel') {   # 보관함에서 빼기 (지우지 않고 뺀것 으로 옮김)
+        $sd = Join-Path $vq '뺀것'; New-Item -ItemType Directory -Force -Path $sd | Out-Null; try { Move-Item -LiteralPath (Join-Path $vq $nm) -Destination (Join-Path $sd $nm) -Force } catch { }; Reply $ctx @{ ok = $true }
+      } elseif ($path -eq '/vqusb') {
+        if ($job -and $job.State -eq 'Running') { Reply $ctx @{ ok = $false; err = '다른 일(USB 백업·보내기)을 하는 중입니다. 끝나면 저절로 보냅니다' } }
+        else { Remove-Item $sf -Force -ErrorAction SilentlyContinue; $job = Start-Job -ScriptBlock $sendVcfAll -ArgumentList $sf, $finder.ToString(), $vq; $autoN = [math]::Max(6, $autoN); Reply $ctx @{ ok = $true } }
+      } else { Reply $ctx @{ ok = $false } }
     } elseif ($path -eq '/vcfusb') {   # Ver0.186
       if ($job -and $job.State -eq 'Running') { Reply $ctx @{ ok = $false; err = '다른 일(USB 백업)을 하는 중입니다. 끝나면 다시 놓아 주세요' } }
       else {
