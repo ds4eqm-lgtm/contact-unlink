@@ -698,7 +698,8 @@ $sendVcf = {
 # 보관 폴더\6번_더할파일 에 있는 파일을 모두 USB로 모바일 폰 Download\묶인연락처풀기_PC에서\가져올파일 에 넣고(크기 확인),
 # _더하기파일.txt = 첫 파일 / 보낸 시각 / auto / 나머지 파일 → 모바일 폰 앱이 차례로 살피고 저절로 더한다(기존 연락처는 그대로). 다 건너간 파일은 6번_더할파일\보낸것 으로 옮긴다.
 $sendVcfAll = {
-  param($SF, $finderText, $vq)
+  param($SF, $finderText, $vq, $mode)
+  if ($mode -ne 'check') { $mode = 'auto' }
   . ([ScriptBlock]::Create($finderText))
   function Now { return [DateTimeOffset]::Now.ToUnixTimeMilliseconds() }
   function St($o) { try { if (Test-Path $SF) { $old = Get-Content $SF -Raw -Encoding UTF8 | ConvertFrom-Json; if ($old.last -and -not $o.last) { $o.last = $old.last } } } catch { }; [IO.File]::WriteAllText($SF, ($o | ConvertTo-Json -Compress -Depth 4), [Text.Encoding]::UTF8) }
@@ -729,10 +730,11 @@ $sendVcfAll = {
   }
   $mkd = Join-Path $env:TEMP ('cu_vm_' + [Guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Force -Path $mkd | Out-Null
   $mk = Join-Path $mkd '_더하기파일.txt'; $rest = @($fs | Select-Object -Skip 1 | ForEach-Object { $_.Name })
-  [IO.File]::WriteAllText($mk, "$($fs[0].Name)`n$(Now)`nauto" + $(if ($rest.Count) { "`n" + ($rest -join "`n") } else { '' }), (New-Object Text.UTF8Encoding($false)))
+  [IO.File]::WriteAllText($mk, "$($fs[0].Name)`n$(Now)`n$mode" + $(if ($rest.Count) { "`n" + ($rest -join "`n") } else { '' }), (New-Object Text.UTF8Encoding($false)))
   $tf.CopyHere($mk, 4 + 16 + 512 + 1024); Start-Sleep -Seconds 2
   $sent = Join-Path $vq '보낸것'; New-Item -ItemType Directory -Force -Path $sent | Out-Null
   foreach ($f in $fs) { try { Move-Item -LiteralPath $f.FullName -Destination (Join-Path $sent $f.Name) -Force } catch { } }
+  if ($mode -eq 'check') { St @{ busy = $false; vcfLast = @{ ok = $true; batch = $true; at = (Now); msg = "USB로 연락처 파일 ${n}개를 모바일 폰에 옮겼습니다. 모바일 폰 앱이 차례로 살펴보고(넣지 않음) 파일마다 숫자를 화면에 보여 줍니다" } }; return }
   St @{ busy = $false; vcfLast = @{ ok = $true; batch = $true; at = (Now); msg = "USB로 연락처 파일 ${n}개를 모바일 폰에 옮겼습니다. 모바일 폰 앱이 차례로 살피고 저절로 더합니다 (앱이 켜져 있어야 합니다. 꺼져 있었으면 켜는 대로 시작합니다). 기존 연락처는 그대로입니다" } }
 }
 # ---------- Ver0.116: PC판 창이 닫혀 있어도(윈도우 시작 때 저절로 켜짐) 도우미가 직접 와이파이로 모바일 폰 백업을 받는다 ----------
@@ -1033,7 +1035,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.194'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.195'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
@@ -1108,7 +1110,7 @@ while ($L.IsListening) {
         $sd = Join-Path $vq '뺀것'; New-Item -ItemType Directory -Force -Path $sd | Out-Null; try { Move-Item -LiteralPath (Join-Path $vq $nm) -Destination (Join-Path $sd $nm) -Force } catch { }; Reply $ctx @{ ok = $true }
       } elseif ($path -eq '/vqusb') {
         if ($job -and $job.State -eq 'Running') { Reply $ctx @{ ok = $false; err = '다른 일(USB 백업·보내기)을 하는 중입니다. 끝나면 저절로 보냅니다' } }
-        else { Remove-Item $sf -Force -ErrorAction SilentlyContinue; $job = Start-Job -ScriptBlock $sendVcfAll -ArgumentList $sf, $finder.ToString(), $vq; $autoN = [math]::Max(6, $autoN); Reply $ctx @{ ok = $true } }
+        else { Remove-Item $sf -Force -ErrorAction SilentlyContinue; $job = Start-Job -ScriptBlock $sendVcfAll -ArgumentList $sf, $finder.ToString(), $vq, $(if ($ctx.Request.Url.Query -match 'm=check') { 'check' } else { 'auto' }); $autoN = [math]::Max(6, $autoN); Reply $ctx @{ ok = $true } }
       } else { Reply $ctx @{ ok = $false } }
     } elseif ($path -eq '/vcfusb') {   # Ver0.186
       if ($job -and $job.State -eq 'Running') { Reply $ctx @{ ok = $false; err = '다른 일(USB 백업)을 하는 중입니다. 끝나면 다시 놓아 주세요' } }
