@@ -133,7 +133,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.192';
+const VER = '0.193';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -995,6 +995,9 @@ function rTick(){
   rStep('r1', U && U.phone && U.mtp ? true : false, U && U.phone ? (U.mtp ? `① USB 연결됨, 파일 전송 켜짐: ${esc(U.phone)}` : '① USB 연결됨, 파일 전송 꺼짐: 모바일 폰 알림에서 [파일 전송]을 골라 주세요') : '① USB 선을 꽂으면 저절로 이어집니다');
   rStep('r2', b ? true : false, b ? `② 보낼 백업: ${esc(b.name)} (${mb(b.size)})${nPick === 0 ? ' · 가장 최근' : ''}` : '② 보낼 백업이 없습니다 (1번 보관 폴더를 골라 주세요)', `<button onclick="pickTog('r')">${PK.r ? '▴ 접기' : '바꾸기 ▾'}</button>${pickHtml('r')}`);
   if (rRun && U && U.busy && U.phase === 'send') return;
+  // Ver0.193 (대표님: USB가 잠깐 끊겨도 이어서): USB 보내기가 끊겼고 와이파이 짝이 있으면 와이파이로 남은 것만 이어 보낸다
+  if (rRun && rRun.sent && !rRun.wifi && rRun.files && ls('tok') && ls('addr') && !(U && U.busy) && (!(U && U.phone) ? (rRun.goneAt = rRun.goneAt || Date.now(), Date.now() - rRun.goneAt > 15000) : (rRun.goneAt = 0, U.sendLast && U.sendLast.at >= rRun.ts - 5000 && !U.sendLast.ok && !/멈춤 단추/.test(U.sendLast.msg || '')))) { rWifi(); return; }
+  if (rRun && rRun.wifi) return;
   if (rRun && rRun.sent && !(U && U.busy) && U.sendLast && U.sendLast.at >= rRun.ts - 5000) { rAfter(); return; }
   if (rRun && rRun.sent) return;
   const ok = U && U.phone && U.mtp && b && !U.busy;
@@ -1036,8 +1039,41 @@ async function rGo(clean){
     rRun.count = (d.tables.raw_contacts || []).length; rRun.photos = shas.size;
     const r = await fetch(HELP + '/tophone', { method: 'POST', body: JSON.stringify({ name: x.name, files, root: rootPath || '', clean: !!clean }) }); const j = await r.json();
     if (!j.ok) throw new Error(j.err || 'PC 도우미가 보내기를 시작하지 못했습니다 (도우미가 예전 판이면 바탕화면 아이콘으로 다시 켜 주세요)');
-    rRun.sent = true; rRun.ts = Date.now(); usbTick();
+    rRun.sent = true; rRun.ts = Date.now(); rRun.files = files; rRun.clean = !!clean; usbTick();
   } catch(e) { rStep('r4', false, '④ 보내지 못했습니다: ' + esc(e.message)); rRun = null; }
+}
+// Ver0.193: USB가 빠지면 와이파이로 이어 보내기. 모바일 폰 앱이 이미 가진 사진(USB로 받아 푼 것 포함)은 목록으로 알아보고 건너뛴다.
+// 와이파이로 받은 사진도 같은 자리(앱 사진원본)에 들어가므로, USB가 다시 이어지면 PC 도우미도 그것을 건너뛴다.
+async function rWifi(){
+  rRun.wifi = true; stop = false; const files = rRun.files; let done = 0, sent = 0, skip = 0, bad = [], t0 = Date.now();
+  try { await hget('/resstop'); } catch(e){} // 도우미가 USB로 같은 일을 또 시작하지 않게 (와이파이가 끝나면 이어하기 기록을 지움)
+  try {
+    rStep('r4', null, '④ USB가 끊겨 와이파이로 이어 보냅니다: 모바일 폰 찾는 중…');
+    PH = ls('addr'); let ok = await hello(PH, 3000); if (!ok) { await connect(); }
+    rStep('r4', null, '④ 와이파이: 모바일 폰이 이미 가진 파일 목록 받는 중… (몇십 초)');
+    const have = new Map(); for (const o of await (await fetch(phone() + '/list?' + auth())).json()) have.set(o.p.split('/').pop(), o.size);
+    for (const p of files) {
+      if (stop) break; const nm = p.split('/').pop(); done++;
+      try {
+        const f = await fileOf(p);
+        if (have.get(nm) === f.size) skip++;
+        else {
+          const buf = await f.arrayBuffer(); const s = await sha(buf); let j = null;
+          for (let k = 0; k < 5 && !j; k++) { try { j = await (await fetch(phone() + '/put?' + auth() + '&p=' + encodeURIComponent(putP(p)) + '&sha=' + s, { method: 'POST', body: buf, headers: { 'Content-Type': 'application/octet-stream' } })).json(); } catch(e) { await new Promise(z => setTimeout(z, 3000 * (k + 1))); } }
+          if (!j) throw new Error('와이파이도 끊겼습니다'); if (!j.ok) throw new Error(j.err || '실패'); sent++;
+        }
+      } catch(e) { bad.push(p + ': ' + e.message); if (/끊겼/.test(e.message)) break; }
+      const pc = done * 100 / files.length; $('#rBar').style.width = pc.toFixed(1) + '%';
+      if (done % 20 === 0 || done === files.length) rStep('r4', null, `④ 와이파이로 이어 보내는 중 ${done.toLocaleString()} / ${files.length.toLocaleString()}개 (${pc.toFixed(0)}%) · 새로 ${sent.toLocaleString()} · 이미 있어 건너뜀 ${skip.toLocaleString()} · ${tTxt(t0, pc)}`, `<button onclick="stop = true">■ 멈춤</button>`);
+    }
+    if (stop) { rStep('r4', false, '④ 멈췄습니다 (멈춤 단추, 저절로 다시 하지 않음). 다시 누르면 이미 보낸 것은 건너뛰고 이어서 보냅니다'); try { await hget('/resdone'); } catch(e){} rRun = null; return; }
+    if (bad.length) { rStep('r4', false, `④ 와이파이로 못 보낸 것 ${bad.length}개. USB를 다시 꽂으면 PC 도우미가 남은 것만 이어서 보냅니다<br><span class="bad">${bad.slice(0, 5).map(esc).join('<br>')}</span>`); try { await hget('/resgo'); } catch(e){} rRun = null; return; }
+    rStep('r4', true, `④ 와이파이로 보내기 끝: 새로 ${sent.toLocaleString()}개, 이미 있던 것 ${skip.toLocaleString()}개 (지문값으로 하나하나 확인)`);
+    try { await hget('/resdone'); } catch(e){}
+    const r0 = await fetch(phone() + '/restore?' + auth() + '&clean=' + (rRun.clean ? 1 : 0) + '&n=' + encodeURIComponent(rRun.name), { method: 'POST', body: '' }); const j0 = await r0.json();
+    if (!j0.ok) throw new Error(j0.err || '모바일 폰이 넣기를 시작하지 못했습니다');
+    rRun.after = false; U.sendLast = { ok: true, msg: '와이파이로 이어 보냄' }; await rAfter();
+  } catch(e) { rStep('r4', false, '④ 와이파이로 이어 보내지 못했습니다: ' + esc(e.message) + '. USB를 다시 꽂으면 PC 도우미가 남은 것만 이어서 보냅니다'); try { await hget('/resgo'); } catch(e2){} rRun = null; }
 }
 async function rAfter(){
   if (rRun.after) return; rRun.after = true;

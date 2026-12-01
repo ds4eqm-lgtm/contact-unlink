@@ -610,6 +610,10 @@ $send = {
   St @{ busy = $true; phase = 'send'; done = 0; total = $tot; msg = '모바일 폰에 이미 있는 원본 사진을 확인하는 중…' }
   try { $cuIt = $dl.GetFolder.ParseName('묶인연락처풀기'); if ($cuIt) { foreach ($pn in @('.사진원본', '사진원본')) { $pIt = $cuIt.GetFolder.ParseName($pn); if ($pIt) { HaveScan $pIt.GetFolder '모바일 폰 백업 폴더' } } } } catch { }
   try { $pIt = $topF.ParseName('사진원본'); if ($pIt) { HaveScan $pIt.GetFolder '지난번에 보낸 것' } } catch { }
+  # Ver0.193 (대표님: 모바일 폰·PC가 꺼지거나 USB가 잠깐 끊겨도 이어서): 다 건너간 묶음은 PC에 적어 둔다(.보낸묶음.txt).
+  #  그 묶음이 아직 모바일 폰에 같은 크기로 있으면(앱이 아직 안 풀었음) 그 안의 사진은 다시 보내지 않는다. 앱이 풀었으면 위 사진원본 확인에서 걸러진다.
+  $ledF = Join-Path $T '.보낸묶음.txt'; $sentSet = @{}
+  try { if (Test-Path -LiteralPath $ledF) { foreach ($ln in [IO.File]::ReadAllLines($ledF, [Text.Encoding]::UTF8)) { $pp = $ln.Split("`t"); if ($pp.Count -lt 3) { continue }; $zIt = $topF.ParseName($pp[0]); if ($zIt -and [int64]("0" + $zIt.ExtendedProperty('System.Size')) -eq [int64]$pp[1]) { foreach ($q in $pp[2].Split('|')) { if ($q) { $sentSet[$q] = 1 } } } } } } catch { }
   $pack = New-Object System.Collections.ArrayList
   foreach ($rel in $b.files) {
     if (Test-Path $stopF) { break }
@@ -618,7 +622,7 @@ $send = {
     if (-not $src) { $bad++; continue }
     $nm = Split-Path $src -Leaf; $len = (Get-Item -LiteralPath $src).Length
     if ($rel.StartsWith('사진원본/')) {
-      if ($have.ContainsKey($nm) -and $have[$nm] -eq $len) { $skip++ } else { [void]$pack.Add(@($src, $nm, $len)) }
+      if (($have.ContainsKey($nm) -and $have[$nm] -eq $len) -or $sentSet.ContainsKey($nm)) { $skip++ } else { [void]$pack.Add(@($src, $nm, $len)) }
     } else {
       $have2 = $topF.ParseName($nm)
       if ($have2 -and [int64]("0" + $have2.ExtendedProperty('System.Size')) -eq $len) { $skip++ }
@@ -635,10 +639,10 @@ $send = {
     $zd = Join-Path $env:TEMP ('cu_zip_' + [Guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Force -Path $zd | Out-Null
     $stamp = [DateTime]::Now.ToString('yyyyMMddHHmmss'); $zi = 0; $pi = 0; $pt = $pack.Count; $sentPh = 0
     while ($pi -lt $pt -and -not (Test-Path $stopF)) {
-      $zi++; $zn = '사진묶음_' + $stamp + $zi.ToString('000') + '.zip'; $zp = Join-Path $zd $zn
+      $zi++; $zn = '사진묶음_' + $pack[$pi][1].Substring(0, [math]::Min(16, $pack[$pi][1].Length)).ToLower() + '.zip'; $zp = Join-Path $zd $zn; $zNames = New-Object System.Collections.ArrayList   # Ver0.193: 이름 = 첫 사진 지문값 → 끊겨 반쯤 간 묶음은 다음에 같은 이름으로 덮어쓴다
       $za = [IO.Compression.ZipFile]::Open($zp, 'Create'); $zb = 0; $zc = 0
       while ($pi -lt $pt -and $zc -lt 3000 -and $zb -lt 400MB) {
-        $it0 = $pack[$pi]; [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $it0[0], $it0[1], [IO.Compression.CompressionLevel]::NoCompression); $zb += $it0[2]; $zc++; $pi++
+        $it0 = $pack[$pi]; [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $it0[0], $it0[1], [IO.Compression.CompressionLevel]::NoCompression); [void]$zNames.Add($it0[1]); $zb += $it0[2]; $zc++; $pi++
         if ($zc % 200 -eq 0) { St @{ busy = $true; phase = 'send'; done = $sentPh; total = $pt; msg = "원본 사진을 묶는 중 (묶음 $zi): $pi / ${pt}장 · 모바일 폰에 이미 있는 ${skip}장은 보내지 않음" } }
       }
       $za.Dispose(); $zl = (Get-Item -LiteralPath $zp).Length
@@ -646,16 +650,18 @@ $send = {
       $topF.CopyHere($zp, 4 + 16 + 512 + 1024); $t1 = [DateTime]::Now
       $ok = $false; $wMax = 600 + [int]($zl / 100KB); for ($w = 0; $w -lt $wMax; $w++) { Start-Sleep -Milliseconds 200; $it = $topF.ParseName($zn); if ($it -and [int64]("0" + $it.ExtendedProperty('System.Size')) -eq $zl) { $ok = $true; break }; if ($w % 10 -eq 0) { $sec = ([DateTime]::Now - $t1).TotalSeconds; St @{ busy = $true; phase = 'send'; done = $sentPh; total = $pt; msg = "모바일 폰으로 보내는 중: 묶음 $zi ($([math]::Round($zl/1MB,1))MB, 사진 ${zc}장) · $([int]$sec)초째 · 지금까지 $sentPh / ${pt}장" } } }
       Remove-Item -LiteralPath $zp -Force -ErrorAction SilentlyContinue
-      if ($ok) { $bytes += $zl; $sentPh += $zc } else { $bad += $zc }
+      if ($ok) { $bytes += $zl; $sentPh += $zc; try { [IO.File]::AppendAllText($ledF, $zn + "`t" + $zl + "`t" + ($zNames -join '|') + "`r`n", (New-Object Text.UTF8Encoding($false))) } catch { } } else { $bad += $zc; break }   # Ver0.193: 끊기면 여기서 멈추고 다시 이어지면 이어서
     }
     Remove-Item -LiteralPath $zd -Recurse -Force -ErrorAction SilentlyContinue
   }
-  if (Test-Path $stopF) { Remove-Item $stopF -Force -ErrorAction SilentlyContinue; St @{ busy = $false; done = $n; total = $tot; sendLast = @{ ok = $false; at = (Now); msg = '멈췄습니다 (멈춤 단추). 모바일 폰 연락처는 그대로입니다. 다시 하려면 [시작]을 누르세요' } }; return }
+  $resF = Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC\보내기이어하기.json'
+  if (Test-Path $stopF) { Remove-Item $resF -Force -ErrorAction SilentlyContinue; Remove-Item $stopF -Force -ErrorAction SilentlyContinue; St @{ busy = $false; done = $n; total = $tot; sendLast = @{ ok = $false; at = (Now); msg = '멈췄습니다 (멈춤 단추). 모바일 폰 연락처는 그대로입니다. 다시 하려면 [시작]을 누르세요' } }; return }
   if ($bad -eq 0) {
-    $mk = Join-Path $env:TEMP '_보내기끝.txt'; [IO.File]::WriteAllText($mk, "$($b.name)" + $(if ($b.clean) { "`nclean" } else { '' }), (New-Object Text.UTF8Encoding($false)))
+    $mk = Join-Path $env:TEMP '_보내기끝.txt'; [IO.File]::WriteAllText($mk, "$($b.name)" + $(if ($b.clean) { "`nclean" } else { "`n" }) + "`n" + [DateTime]::Now.ToString('yyyyMMddHHmmss'), (New-Object Text.UTF8Encoding($false)))
     $topF.CopyHere($mk, 4 + 16 + 512 + 1024); Start-Sleep -Seconds 2
+    Remove-Item $resF -Force -ErrorAction SilentlyContinue   # Ver0.193: 다 보냈으니 이어하기 기록을 지운다
   }
-  St @{ busy = $false; done = $n; total = $tot; sendLast = @{ ok = ($bad -eq 0); at = (Now); msg = $(if ($bad -eq 0) { "파일 ${tot}개 (새로 $($tot - $skip)개, 이미 있던 것 ${skip}개, $([math]::Round($bytes/1MB,1))MB). 모바일 폰 앱이 바로 연락처에 넣습니다" } else { "문제 ${bad}개가 있어 연락처 넣기를 시작하지 않았습니다. [시작]을 다시 누르면 남은 것만 보냅니다" }) } }
+  St @{ busy = $false; done = $n; total = $tot; sendLast = @{ ok = ($bad -eq 0); at = (Now); msg = $(if ($bad -eq 0) { "파일 ${tot}개 (새로 $($tot - $skip)개, 이미 있던 것 ${skip}개, $([math]::Round($bytes/1MB,1))MB). 모바일 폰 앱이 바로 연락처에 넣습니다" } else { "${bad}개를 아직 못 보냈습니다(USB가 끊겼거나 모바일 폰이 꺼짐). USB가 다시 이어지면 PC 도우미가 저절로 남은 것만 이어서 보냅니다" }) } }
 }
 # ---------- Ver0.186 (대표님 지시: 6번 칸은 USB가 꽂혀 있으면 USB로도 보내야) ----------
 # PC판 6번 칸에 놓은 연락처 파일(.vcf·.json·.spb·.ecsv.bak·네이버 .csv)을 USB로 모바일 폰 Download\묶인연락처풀기_PC에서\가져올파일 에 넣고
@@ -777,7 +783,7 @@ function DevOf($r) {   # Ver0.122: 모바일 폰 앱이 적어 둔 _기기번호
 # 보관 위치를 한 번이라도 정했으면(usb_target.txt) 창을 열지 않고 바로 받는다. 처음이면 예전처럼 창을 연다.
 # 다른 기계(기기 번호가 대표님 모바일 폰과 다름)면 받지 않는다. 끊기면 꽂혀 있는 동안 45초 뒤 저절로 이어서(이번 연결에서 6번까지).
 $aoff = Join-Path $D 'usb_auto_off.txt'; $devsF = Join-Path $D 'usb_devs.txt'
-$autoN = 0; $autoAt = [DateTime]::MinValue; $autoOk = $false; $uiOpened = $false; $plugAt = [DateTime]::Now
+$resAt = [DateTime]::MinValue; $resHold = $false; $autoN = 0; $autoAt = [DateTime]::MinValue; $autoOk = $false; $uiOpened = $false; $plugAt = [DateTime]::Now
 $helpStart = [DateTime]::Now
 # 진행 창이 떠도 지금 쓰는 창(탐색기 등)에서 손을 빼앗지 않게: 눌러야만 앞으로 오는 창
 try { Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition 'namespace CU { public class NAForm : System.Windows.Forms.Form { protected override bool ShowWithoutActivation { get { return true; } } protected override System.Windows.Forms.CreateParams CreateParams { get { System.Windows.Forms.CreateParams p = base.CreateParams; p.ExStyle |= 0x08 | 0x80; return p; } } } }' } catch { }
@@ -829,6 +835,17 @@ $cdAt = $null; $cdStop = $false
 function MyDevs { if (Test-Path $devsF) { return @(Get-Content $devsF -Encoding UTF8 | Where-Object { $_ }) }; return @() }
 function AutoUsb {
   if ($script:job -and $script:job.State -eq 'Running') { return }
+  # Ver0.193: 5번 되살리기를 보내다 USB가 끊겼거나 PC·모바일 폰이 꺼졌다 켜졌으면, 다시 이어지자마자 남은 것만 이어서 보낸다 (멈춤 단추를 눌렀으면 하지 않음)
+  $resF = Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC\보내기이어하기.json'
+  if ((Test-Path $resF) -and -not $script:userStop -and -not $script:resHold) {
+    if (([DateTime]::Now - $script:resAt).TotalSeconds -lt 30) { return }
+    $r0 = FindCU $script:sh; if (-not $r0.phone) { return }
+    $script:resAt = [DateTime]::Now; $T = Target; Remove-Item (Join-Path $T '.stop') -Force -ErrorAction SilentlyContinue
+    $body = [IO.File]::ReadAllText($resF, [Text.Encoding]::UTF8)
+    $script:job = Start-Job -ScriptBlock $send -ArgumentList $T, $sf, $finder.ToString(), $body; $script:autoN = 6
+    try { $ni.ShowBalloonTip(5000, '묶인 연락처 풀기 PC', '5번 되살리기를 멈춘 곳부터 이어서 모바일 폰으로 보냅니다', 'Info') } catch { }
+    return
+  }
   # Ver0.179 (대표님: 멈춤을 누르면 저절로 다시 시작하지 말 것): 멈춤을 누른 뒤에는 USB를 뽑거나 [바로 시작]·[지금 바로 시작]을 누를 때까지 쉰다
   if ($script:userStop) { $r0 = $null; try { $r0 = FindCU $script:sh } catch { }; if (-not ($r0 -and $r0.cu)) { $script:userStop = $false; $script:autoN = 0; $script:autoOk = $false; $script:cdAt = $null; $script:cdStop = $false }; return }
   if ($script:job -and $script:autoN -gt 0 -and (Test-Path $sf)) { try { $st0 = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; if ($st0.last -and $st0.last.ok) { if (-not $script:autoOk) { $script:autoOk = $true; $dv0 = $script:autoDev; if ($dv0 -and -not ((MyDevs) -contains $dv0)) { Add-Content -Path $devsF -Value $dv0 -Encoding UTF8 } } } } catch { } }
@@ -975,7 +992,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 1800) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.192'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.193'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
@@ -1021,10 +1038,14 @@ while ($L.IsListening) {
       if (-not ($job -and $job.State -eq 'Running')) {
         $sr = New-Object IO.StreamReader($ctx.Request.InputStream, [Text.Encoding]::UTF8); $body = $sr.ReadToEnd(); $sr.Close()
         $T = Target; Remove-Item (Join-Path $T '.stop') -Force
+        try { [IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC\보내기이어하기.json'), $body, (New-Object Text.UTF8Encoding($false))) } catch { }   # Ver0.193: PC가 꺼지거나 끊겨도 이어서 보내려고 적어 둔다
         $job = Start-Job -ScriptBlock $send -ArgumentList $T, $sf, $finder.ToString(), $body
         $autoN = 6   # Ver0.166: 되살리기(PC → 모바일 폰) 중인 연결에서는 저절로 받지 않는다
         Reply $ctx @{ ok = $true }
       } else { Reply $ctx @{ ok = $false; err = '다른 일(백업)을 하는 중입니다. 끝나면 다시 눌러 주세요' } }
+    } elseif ($path -eq '/resstop' -or $path -eq '/resgo' -or $path -eq '/resdone') {   # Ver0.193: PC판 창이 와이파이로 이어 보내는 동안은 USB 이어하기를 쉬고, 다 보내면 이어하기 기록을 지운다
+      $script:resHold = ($path -eq '/resstop'); if ($path -eq '/resdone') { Remove-Item (Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC\보내기이어하기.json') -Force -ErrorAction SilentlyContinue }
+      Reply $ctx @{ ok = $true }
     } elseif ($path -eq '/vcfusb') {   # Ver0.186
       if ($job -and $job.State -eq 'Running') { Reply $ctx @{ ok = $false; err = '다른 일(USB 백업)을 하는 중입니다. 끝나면 다시 놓아 주세요' } }
       else {
