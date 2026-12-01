@@ -133,7 +133,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.196';
+const VER = '0.197';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -205,6 +205,7 @@ async function showRoot(){
   let p = 'granted'; try { p = root ? await root.queryPermission({mode:'readwrite'}) : 'granted'; } catch(e){}
   $('#regrant').style.display = root && p !== 'granted' ? '' : 'none'; $('#regrantQ').style.display = $('#regrant').style.display;
 }
+async function needRead(){ if (helpRead()) return true; try { return await need(); } catch(e) { return false; } } // Ver0.197: 읽기만 하는 일(5번·4번 되살리기)은 PC 도우미가 읽으므로 허락을 묻지 않는다
 async function need(){
   if (!root) { alert('먼저 1번에서 보관 폴더를 골라 주세요.'); return false; }
   let p = await root.queryPermission({mode:'readwrite'}); if (p !== 'granted') p = await root.requestPermission({mode:'readwrite'});
@@ -739,7 +740,7 @@ setInterval(autoTick, 5000); setTimeout(autoTick, 1500);
 // ---------- 보관 폴더 확인 (USB로 복사한 뒤) ----------
 async function* walk(d, pre){ for await (const [n, h] of d.entries()) { if (h.kind === 'directory') yield* walk(h, pre + n + '/'); else yield [pre + n, h]; } }
 async function verifyAll(){
-  if (!await need()) return;
+  if (!await needRead()) return;
   let b; try { b = await base(); } catch(e) { return $('#vMsg').innerHTML = '<span class="bad">보관 폴더 안에 "묶인연락처풀기" 폴더가 없습니다. 모바일 폰의 Download/묶인연락처풀기 폴더를 통째로 보관 폴더 안에 복사해 주세요.</span>'; }
   const log = $('#vLog'); log.style.display = 'block'; log.textContent = ''; stop = false;
   const all = []; for await (const x of walk(b, '')) all.push(x);
@@ -818,7 +819,7 @@ function copyApk(){ try { navigator.clipboard.writeText(APK); } catch(e){} $('#n
 function nBar(pct, msg){ $('#nBar').style.width = Math.max(0, Math.min(100, pct)).toFixed(1) + '%'; if (msg != null) $('#nMsg').innerHTML = msg; }
 let nClean = false;
 async function newGo(){
-  if (nRun) return; if (!await need()) return;
+  if (nRun) return; if (!await needRead()) return;
   const x = backups[nPick]; if (!x) return alert('보낼 백업이 없습니다. 보관 폴더를 고르거나 먼저 백업을 받아 주세요.');
   nRun = true; stop = false; $('#bNew').disabled = true; nTxt = {};
   try {
@@ -879,7 +880,7 @@ async function photoMap(){
   return m;
 }
 async function openBackup(i){
-  if (!await need()) return;
+  if (!await needRead()) return;
   const x = backups[i]; $('#viewCard').style.display = 'block'; $('#viewTitle').textContent = '연락처 보기: ' + x.name; $('#view').textContent = '읽는 중…';
   const d = JSON.parse(await (await fileOf(x.path)).text());
   const raws = new Map();
@@ -1115,7 +1116,7 @@ async function rAsk(){
   rGo(g.clean);
 }
 async function rGo(clean){
-  if (rRun || !await need()) return; const x = backups[nPick]; if (!x) return;
+  if (rRun) return; if (!await needRead()) { rStep('r3', false, '③ 보관 폴더를 읽지 못했습니다. PC판을 바탕화면 아이콘으로 다시 켜 주세요 (아무것도 보내거나 바꾸지 않았습니다)'); return; } const x = backups[nPick]; if (!x) return;
   rRun = { t0: Date.now(), name: x.name };
   try {
     rStep('r3', true, `③ 3단계 확인 끝 · ${clean ? '지우고 덮어쓰기' : '덮어쓰기 (지우지 않음)'}로 되살리기 시작함`); rStep('r4', null, '④ 보낼 파일 고르는 중 (백업 + 그 백업이 쓰는 원본 사진)…');
