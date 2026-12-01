@@ -133,7 +133,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.195';
+const VER = '0.196';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -211,7 +211,15 @@ async function need(){
   if (p !== 'granted') { alert('보관 폴더에 쓰기를 허락해 주세요.'); return false; }
   return true;
 }
-async function base(create){ return root.getDirectoryHandle(BASE, { create: !!create }); }
+// Ver0.196: 폴더 허락이 없어도(0.189부터 묻지 않음) PC 도우미가 보관 폴더를 대신 읽는다 → 5번 백업 목록·되살리기가 그대로 된다 (읽기만)
+function hDir(rel, name){ return { kind: 'directory', name, rel,
+  async *entries(){ const j = await hget('/fsls?p=' + encodeURIComponent(rel) + '&t=' + Date.now()); for (const x of (j.list || [])) yield [x.n, x.d ? hDir(rel + '/' + x.n, x.n) : hFile(rel + '/' + x.n, x.n, x.size, x.t)]; },
+  async getDirectoryHandle(n){ const j = await hget('/fsls?p=' + encodeURIComponent(rel + '/' + n) + '&t=' + Date.now()); if (!j.ok) throw new DOMException('없음', 'NotFoundError'); return hDir(rel + '/' + n, n); },
+  async getFileHandle(n){ const j = await hget('/fsstat?p=' + encodeURIComponent(rel + '/' + n)); if (!j.ok) throw new DOMException('없음', 'NotFoundError'); return hFile(rel + '/' + n, n, j.size, j.t); },
+  async queryPermission(){ return 'granted'; } }; }
+function hFile(rel, name, size, t){ return { kind: 'file', name, async getFile(){ const r = await fetch(HELP + '/fsget?p=' + encodeURIComponent(rel)); if (!r.ok) throw new DOMException('없음', 'NotFoundError'); const b = await r.blob(); return new File([b], name, { lastModified: t || Date.now() }); } }; }
+function helpRead(){ return !rootOk && !!window.HWok; }
+async function base(create){ if (!create && helpRead()) return hDir(BASE, BASE); return root.getDirectoryHandle(BASE, { create: !!create }); }
 async function dirOf(sub, create){ const b = await base(create); return sub ? b.getDirectoryHandle(sub, { create: !!create }) : b; }
 
 // ---------- 지문값 ----------
@@ -711,7 +719,7 @@ async function autoTick(){
   // Ver0.116: 창이 닫혀도 PC 도우미가 저절로 받을 수 있게, 모바일 폰 주소·열쇠·보관 폴더 전체 경로를 도우미에 알려 둔다
   if (live && ls('tok') && pathOf()) { const cfg = JSON.stringify({ addr: ls('addr'), tok: ls('tok'), root: pathOf() }); if (ls('wsetSig') !== cfg) hget('/wifiset', cfg).then(() => ls('wsetSig', cfg)).catch(() => {}); }
   let HW = null; try { HW = await hget('/wifist?t=' + Date.now()); } catch(e){}
-  window.HWok = !!HW; if (viaHelper()) hget('/wifigo?t=' + Date.now()).catch(() => {}); // Ver0.189: 이 창은 허락이 없으니 PC 도우미가 대신 받는다(창이 열려 있어도)
+  window.HWok = !!HW; if (helpRead() && !backups.length && !window._hl) { window._hl = 1; listBackups().then(() => { try { rTick(); newDraw(); } catch(e){} }); } // Ver0.196: 허락 없이도 백업 목록 if (viaHelper()) hget('/wifigo?t=' + Date.now()).catch(() => {}); // Ver0.189: 이 창은 허락이 없으니 PC 도우미가 대신 받는다(창이 열려 있어도)
   const hwTxt = HW && HW.st ? (HW.running ? `PC 도우미가 창 없이 받는 중: ${HW.st.msg || ''}` : HW.st.last ? `창 없이 받은 마지막 백업 (${new Date(HW.st.last.at).toLocaleString()}): ${HW.st.last.msg}` : '') : '';
   if (getting || nRun || $('#bGet').disabled) { wasLive = live; return; }
   if (HW && HW.running) { $('#autoSt').textContent = hwTxt + ' (끝나면 이 창이 이어서 확인합니다)'; wasLive = live; return; } // 도우미가 받는 중이면 겹치지 않게 기다린다
@@ -776,8 +784,8 @@ async function allJson(b){ const out = [];
   return out; }
 function putP(p){ return p.startsWith(PHOTO + '/') ? p : p.split('/').pop(); } // 모바일 폰에는 날짜 폴더 없이 이름만
 async function listBackups(){
-  const e = $('#bkList'); if (!root) return;
-  let b; try { if ((await root.queryPermission({mode:'readwrite'})) !== 'granted') return; b = await base(); } catch(x) { e.innerHTML = '<div class="sub">아직 보관한 백업이 없습니다.</div>'; return; }
+  const e = $('#bkList'); if (!root && !helpRead()) return;
+  let b; try { if (!helpRead() && (await root.queryPermission({mode:'readwrite'})) !== 'granted') return; b = await base(); } catch(x) { e.innerHTML = '<div class="sub">아직 보관한 백업이 없습니다.</div>'; return; }
   const l = [];
   for (const [pth, h] of await allJson(b)) { const f = await h.getFile(); l.push({ name: pth.split('/').pop(), path: pth, size: f.size, t: f.lastModified }); }
   try { $('#bkCnt').textContent = `(${l.length}개)`; } catch(x){}
