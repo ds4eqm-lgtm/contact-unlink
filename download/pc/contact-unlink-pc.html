@@ -140,7 +140,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.204';
+const VER = '0.207';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -370,7 +370,7 @@ function vcfShow(r, f){
     ${r.broken ? `⚠ 글자가 깨진 것 ${r.broken}개: ${vEsc((r.brokenNames||[]).join(', '))}` : '✔ 깨진 글자 없음'}<br>
     ✔ 모바일 폰에 이미 있는 ${r.json ? '100% 같은(모든 칸·사진까지)' : '똑같은'} 연락처 ${r.same}개${r.dupInFile ? `, 파일 안에서 서로 똑같은 것 ${r.dupInFile}개` : ''}<br>
     ${r.json ? '✔ 넣은 연락처는 다른 연락처와 저절로 묶이지 않게 따로 둡니다' : r.risk ? `⚠ 이름·번호가 기존과 겹치는 것 ${r.risk}개: ${vEsc((r.riskNames||[]).join(', '))} → 다시 묶이지 않게 따로 넣습니다` : '✔ 기존과 겹치는 것 없음'}<br>
-    <label><input type="checkbox" id="vcfSkip" checked onchange="vcfSum()"> 이미 있는 똑같은 것은 건너뛰기 (권장)</label>
+    <label><input type="checkbox" id="vcfSkip" onchange="vcfSum()"> 이미 있는 똑같은 것은 건너뛰기 (기본은 꺼짐: 모두 먼저 올리고 나중에 7번으로 100% 같은 것 지우기)</label>
     <div id="vcfSumT" style="font-size:18px;font-weight:800;margin:6px 0"></div>
     <div class="row"><button class="pri" onclick="vcfGo()">➕ 모바일 폰에 더하기 (먼저 백업)</button><button onclick="vcfRes=null;$('#vcfMsg').textContent='취소했습니다. 아무것도 넣지 않았습니다.';vcfNext()">취소</button></div>`;
   window.vcfSum = () => { $('#vcfSumT').textContent = `기존 ${r.existing.toLocaleString()} + 새 ${add().toLocaleString()} = 합계 ${(r.existing + add()).toLocaleString()} (예상)`; }; vcfSum();
