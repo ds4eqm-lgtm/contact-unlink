@@ -102,6 +102,13 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
   <div id="vcfQ"></div><div class="pbar"><i id="vcfBar"></i></div><div id="vcfMsg" class="sub"></div><div id="vcfLog" class="sub"></div>
 </div>
 
+<div class="card" id="dupCard" style="border:2px solid #b91c1c">
+  <b>7. 🧹 100% 같은 연락처 지우기 (모바일 폰, 3단계 확인)</b>
+  <div class="sub">모바일 폰에 있는 연락처 가운데 저장된 곳, 이름, 전화번호, 이메일, 홈페이지, 주소, 메모, 회사, 별명, 생일, 그룹, 즐겨찾기·벨소리 설정, 작은 사진과 큰 원본 사진의 바이트까지 띄어쓰기·마침표·쉼표·느낌표 하나까지 모두 100% 같은 것만 같은 것으로 봅니다. 한 글자라도 다르면 다른 사람이라 지우지 않습니다. 같은 것끼리 가장 먼저 저장된 1개를 남기고 나머지만 지웁니다. 지우기 전에 모바일 폰이 손실 없는 전체 백업을 하고, 지우기 직전에 한 번 더 견줍니다. 지운 것은 [↶ 되살리기]로 다시 넣을 수 있습니다. 모바일 폰 앱이 켜져 있고 같은 와이파이(2번에서 짝 맺음)여야 합니다.</div>
+  <div class="row" style="margin-top:6px"><button class="pri" style="background:#b91c1c" id="dupFindB" onclick="pdFind()">① 100% 같은 연락처 찾기 (지우지 않음)</button></div>
+  <div class="pbar"><i id="dupBar"></i></div><div id="dupMsg" class="sub"></div><div id="dupBox"></div>
+</div>
+
 <div class="card" id="rCard">
   <b>5. PC → 모바일 폰 되살리기 (USB 선, 스마트 스위치처럼)</b>
   <div class="sub">USB 선을 꽂으면 PC 백업을 모바일 폰으로 보내고, 모바일 폰 앱이 바로 연락처에 넣습니다. <b style="color:#c62828">자동으로 시작하지 않습니다.</b> [PC 백업을 이 모바일 폰에 넣기]를 누르면 4번과 똑같이 ① 연결된 모바일 폰이 맞는지(기기 번호로 지금 쓰는 대표님 모바일 폰인지 알아봄) ② 덮어쓰기 / 지우고 덮어쓰기 ③ 확인 숫자 4자리, 3단계를 확인한 뒤 넣습니다. 지우고 덮어쓰기는 그 모바일 폰에 원래 있던 옛 연락처(모바일 폰·SIM)를 먼저 원본 그대로 백업해 두고 지웁니다 (구글 계정 연락처는 건드리지 않음, 같은 기계면 모바일 폰 앱이 스스로 지우지 않음).</div>
@@ -133,7 +140,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.200';
+const VER = '0.201';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -473,6 +480,56 @@ async function vqWifi(list, mode){
   $('#vcfMsg').innerHTML = mode === 'check' ? `<b style="color:#15803d">✔ 검증 끝: ${n}개. 아무것도 넣지 않았습니다. 숫자를 보시고 [📥 모바일 폰에 내려받기]를 누르면 더합니다</b>` : `<b style="color:#15803d">✔ ${n}개를 차례로 더했습니다. 기존 연락처는 하나도 지우거나 바꾸지 않았습니다 (더하기 전마다 백업)</b>`;
 }
 setInterval(() => { vqCheckConn().catch(() => {}); }, 5000); setTimeout(vqDraw, 500);
+// ---------- Ver0.201 (대표님 지시): 7. 100% 같은 연락처 지우기 (PC에서 누르고 모바일 폰이 함, 3단계 확인) ----------
+let pdRes = null, pdCode = '', pdBusy = false;
+async function pdGet(path){ PH = ls('addr') || PH; return (await fetch(phone() + path + (path.includes('?') ? '&' : '?') + auth())).json(); }
+async function pdWait(stage){
+  for (;;) { await new Promise(z => setTimeout(z, 1000)); let st = null; try { st = await pdGet('/dupst'); } catch(e) { $('#dupMsg').textContent = '모바일 폰 대답을 기다리는 중… (앱을 켜 두세요)'; continue; }
+    $('#dupBar').style.width = ((st.pm || 0) / 10).toFixed(1) + '%'; $('#dupMsg').innerHTML = '<b>지금 하는 일: ' + vEsc(st.msg || '') + ' · ' + ((st.pm || 0) / 10).toFixed(0) + '%</b>';
+    if (!st.busy) return st; }
+}
+async function pdFind(){
+  if (pdBusy) return; if (!ls('tok') || !ls('addr')) { $('#dupMsg').innerHTML = '<b style="color:#c62828">먼저 2번에서 와이파이로 모바일 폰과 짝을 맺어 주세요</b>'; return; }
+  pdBusy = true; pdRes = null; $('#dupBox').innerHTML = ''; $('#dupFindB').disabled = true;
+  try {
+    if (!await hello(ls('addr'), 3000)) throw new Error('모바일 폰이 와이파이에 보이지 않습니다. 모바일 폰 앱을 켜 두세요');
+    const j = await pdGet('/dupfind'); if (j.err) throw new Error(j.err);
+    const st = await pdWait('find'); if (st.err) throw new Error(st.err);
+    pdRes = st.res; pdRes.dev = st.dev; pdRes.name = st.name; pdCode = String(1000 + Math.floor(Math.random() * 9000)); pdDraw();
+  } catch(e) { $('#dupMsg').innerHTML = '<b style="color:#c62828">' + vEsc(koErr(e)) + '</b> (아무것도 지우지 않았습니다)'; }
+  pdBusy = false; $('#dupFindB').disabled = false;
+}
+function pdDraw(){
+  const r = pdRes, b = $('#dupBox'); if (!r) { b.innerHTML = ''; return; }
+  if (!r.nd) { b.innerHTML = `<div style="font-weight:700;margin:6px 0">✔ 100% 같은 연락처가 없습니다 (연락처 ${(r.total||0).toLocaleString()}개를 모두 견줌). 지울 것이 없습니다.</div>`; return; }
+  const mine = myDevs().has(r.dev);
+  b.innerHTML = `<div style="font-weight:700;margin:6px 0">찾았습니다: 100% 같은 묶음 ${r.ng}개 · 지울 것 ${r.nd}개 · 남길 것 ${r.ng}개 (연락처 ${(r.total||0).toLocaleString()}개 중, 아직 지우지 않았습니다)</div>
+    <div style="max-height:300px;overflow:auto;border:1px solid #e5e7eb;border-radius:8px;padding:6px">${(r.groups||[]).slice(0, 300).map(g => `<div style="border-top:1px solid #eee;padding:4px 0"><span class="sub">${g.n}개가 100% 같음 → ${g.n - 1}개 지움</span><div class="sub">남김: ${vEsc(g.keep.name || '(이름 없음)')} ${vEsc((g.keep.phones || []).join(', '))}</div>${(g.del||[]).map(m => `<div class="sub" style="color:#b91c1c">지움: ${vEsc(m.name || '(이름 없음)')} ${vEsc((m.phones || []).join(', '))}</div>`).join('')}</div>`).join('')}</div>
+    <div style="margin-top:10px;padding:8px;border:1px dashed #b91c1c;border-radius:10px"><b>3단계 확인</b>
+      <div class="sub">① 이 모바일 폰이 맞습니까? <b>${vEsc(r.name || '')}</b> · 기기 번호 ${vEsc(devShort(r.dev))}${mine ? ' (지금 쓰는 대표님 모바일 폰)' : ' (처음 보는 기계)'} <label><input type="checkbox" id="pd1" onchange="pdChk()"> 예, 맞습니다</label></div>
+      <div class="sub">② 지울 개수 <b>${r.nd}</b>를 그대로 적어 주세요: <input id="pd2" inputmode="numeric" style="width:90px" oninput="pdChk()"></div>
+      <div class="sub">③ 확인 숫자 <b style="font-size:18px;letter-spacing:2px">${pdCode}</b>를 적어 주세요: <input id="pd3" inputmode="numeric" maxlength="4" style="width:70px" oninput="pdChk()"></div></div>
+    <div class="row" style="margin-top:8px"><button id="pdGo" class="pri" style="background:#b91c1c" disabled onclick="pdDel()">백업하고 ${r.nd}개 지우기</button><button onclick="pdRes=null;pdDraw();$('#dupMsg').textContent='취소했습니다. 아무것도 지우지 않았습니다'">취소</button></div>`;
+}
+function pdChk(){ const ok = !!pdRes && $('#pd1').checked && $('#pd2').value.trim() === String(pdRes.nd) && $('#pd3').value.trim() === pdCode; $('#pdGo').disabled = !ok; return ok; }
+async function pdDel(){
+  if (pdBusy || !pdChk()) return; pdBusy = true; const nd = pdRes.nd; $('#dupBox').innerHTML = '';
+  try {
+    const j = await pdGet('/dupdel?nd=' + nd); if (j.err) throw new Error(j.err);
+    const st = await pdWait('del'); if (st.err) throw new Error(st.err); const d = st.del || {};
+    $('#dupBar').style.width = '100%';
+    $('#dupMsg').innerHTML = `<b style="color:#15803d;font-size:17px">✔ ${d.deleted || 0}개를 지웠습니다${d.skipped ? ` (찾은 뒤 바뀐 ${d.skipped}개는 건너뜀)` : ''}.</b> 지우기 전 백업: ${vEsc(d.backup || '')}`;
+    if (d.backup) $('#dupBox').innerHTML = `<div class="row"><button onclick="pdUndo()">↶ 지운 것 되살리기 (이 백업에서 없는 것만 다시 넣음)</button></div>`;
+  } catch(e) { $('#dupMsg').innerHTML = '<b style="color:#c62828">' + vEsc(koErr(e)) + '</b>'; }
+  pdRes = null; pdBusy = false;
+}
+async function pdUndo(){
+  if (pdBusy || !confirm('지우기 전 백업에서, 지금 모바일 폰에 없는 연락처만 다시 넣습니다. 있는 연락처는 그대로 둡니다. 할까요?')) return; pdBusy = true;
+  try { const j = await pdGet('/dupundo'); if (j.err) throw new Error(j.err);
+    for (;;) { await new Promise(z => setTimeout(z, 1000)); let st = null; try { st = await pdGet('/rst'); } catch(e) { continue; } $('#dupBar').style.width = ((st.pm || 0) / 10).toFixed(1) + '%'; $('#dupMsg').innerHTML = '<b>되살리는 중: ' + vEsc(st.msg || '') + '</b>'; if (!st.busy) { $('#dupMsg').innerHTML = st.err ? '<b style="color:#c62828">' + vEsc(st.err) + '</b>' : `<b style="color:#15803d">✔ 되살렸습니다: ${((st.res || {}).restored || 0).toLocaleString()}개를 다시 넣었습니다</b>`; break; } }
+  } catch(e) { $('#dupMsg').innerHTML = '<b style="color:#c62828">' + vEsc(koErr(e)) + '</b>'; }
+  pdBusy = false; $('#dupBox').innerHTML = '';
+}
 function phone(){ return 'http://' + PH; }
 async function connect(){
   const f = await findPhone();
