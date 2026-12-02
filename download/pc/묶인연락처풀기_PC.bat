@@ -22,7 +22,7 @@ $cur = '0.0'; if (Test-Path $vf) { $cur = (Get-Content $vf -Raw).Trim() }
 # 새 판 확인: 있으면 묻지 않고 받고, 지문값(SHA-256)이 맞을 때만 바꾼다
 try {
   $j = Invoke-RestMethod -Uri ($base + 'app/version.json?t=' + [DateTime]::Now.Ticks) -TimeoutSec 20
-  if ($j.pc -and ((VNum $j.pc) -gt (VNum $cur) -or -not (Test-Path $html))) {
+  if ($j.pc -and ((VNum $j.pc) -gt (VNum $cur) -or -not (Test-Path $html) -or ($j.pcSha -and (Get-FileHash $html -Algorithm SHA256).Hash.ToLower() -ne "$($j.pcSha)".ToLower()))) {   # Ver0.209: 같은 번호라도 고친 판이면 받는다
     $tmp = "$html.new"
     Invoke-WebRequest -Uri ($base + 'download/pc/contact-unlink-pc.html?t=' + [DateTime]::Now.Ticks) -OutFile $tmp -UseBasicParsing -TimeoutSec 120
     if ((Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower() -eq "$($j.pcSha)".ToLower()) { Move-Item -Force $tmp $html; Set-Content -Path $vf -Value $j.pc -Encoding ASCII } else { Remove-Item $tmp -Force }
@@ -1088,7 +1088,7 @@ function SelfUpd($force) {
   function VN($v) { $p = "$v".Split('.'); return [int]$p[0] * 1000 + [int]$p[1] }
   $cur = '0.0'; if (Test-Path $vf) { $cur = (Get-Content $vf -Raw).Trim() }
   IconUpd $base
-  if ($j.pc -and (VN $j.pc) -gt (VN $cur)) { $tmp = "$html.new"; Invoke-WebRequest -Uri ($base + 'download/pc/contact-unlink-pc.html?t=' + [DateTime]::Now.Ticks) -OutFile $tmp -UseBasicParsing -TimeoutSec 120
+  if ($j.pc -and ((VN $j.pc) -gt (VN $cur) -or ($j.pcSha -and (Test-Path $html) -and (Get-FileHash $html -Algorithm SHA256).Hash.ToLower() -ne "$($j.pcSha)".ToLower()))) { $tmp = "$html.new"; Invoke-WebRequest -Uri ($base + 'download/pc/contact-unlink-pc.html?t=' + [DateTime]::Now.Ticks) -OutFile $tmp -UseBasicParsing -TimeoutSec 120
     if ((Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower() -eq "$($j.pcSha)".ToLower()) { Move-Item -Force $tmp $html; Set-Content -Path $vf -Value $j.pc -Encoding ASCII } else { Remove-Item $tmp -Force } }
   if ($j.batSha -and ((Get-FileHash $bat -Algorithm SHA256).Hash.ToLower() -ne "$($j.batSha)".ToLower())) { $tb = "$bat.new"; Invoke-WebRequest -Uri ($base + 'download/pc/' + [Uri]::EscapeDataString('묶인연락처풀기_PC.bat') + '?t=' + [DateTime]::Now.Ticks) -OutFile $tb -UseBasicParsing -TimeoutSec 60
     if ((Get-FileHash $tb -Algorithm SHA256).Hash.ToLower() -eq "$($j.batSha)".ToLower()) { Move-Item -Force $tb $bat; $ni.ShowBalloonTip(3000, '묶인 연락처 풀기 PC', "PC 도우미를 새 판 Ver$($j.pc)(으)로 바꿉니다 (받기 100% → 설치 중)", 'Info'); Start-Sleep -Seconds 3; SelfRestart } else { Remove-Item $tb -Force } }
