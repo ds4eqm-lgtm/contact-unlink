@@ -96,9 +96,9 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 
 <div class="card" id="vcfCard">
   <b>6. VCF·JSON 더하기 (모바일 폰의 기존 연락처는 하나도 지우지 않음)</b>
-  <div class="sub" style="background:#f0fdf4;padding:6px 10px;border-radius:8px;margin:4px 0">.vcf, 이 앱의 .json 백업, 옛 삼성 키스 .spb·.ecsv.bak, 네이버 주소록 .csv 를 몇 개든 한꺼번에 끌어다 놓으세요. 모바일 폰이 이어져 있지 않아도 PC에 먼저 받아 둡니다(받음 완료). 모바일 폰을 USB나 같은 와이파이로 이으면 [📥 모바일 폰에 내려받기]와 [🔍 먼저 검증] 중 고르시면 되고, 여러 파일은 프로그램이 차례로 합니다. 이미 있는 똑같은 연락처는 건너뛰고, 더하기 전마다 백업하며, 기존 연락처는 하나도 지우거나 바꾸지 않습니다. 중간에 끊기면 다시 이어질 때 남은 파일부터 이어서 합니다.</div>
+  <div class="sub" style="background:#f0fdf4;padding:6px 10px;border-radius:8px;margin:4px 0">연락처가 든 파일이면 무엇이든(.vcf, .json, 구글·아웃룩·네이버 .csv, 엑셀 .xlsx, .zip 압축, 메일 .eml, 옛 삼성 키스 .spb·.ecsv.bak) 몇 개든 한꺼번에 끌어다 놓기만 하세요. 누를 단추가 없습니다. 다른 일(백업 등) 중이어도 바로 PC에 받아 둡니다(받음 완료). 모바일 폰이 USB나 같은 와이파이로 이어지면 저절로 모바일 폰에 보내 차례로 더합니다(Ver0.209, 이 창을 닫아도 USB로 꽂으면 PC 도우미가 보냄). 같은 연락처도 모두 먼저 올리고(Ver0.207), 나중에 7번으로 100% 같은 것만 지웁니다. 더하기 전마다 백업하며, 기존 연락처는 하나도 지우거나 바꾸지 않습니다. 중간에 끊기면 다시 이어질 때 남은 파일부터 이어서 합니다. [🔍 먼저 검증]은 넣지 않고 숫자만 보고 싶을 때 누르세요.</div>
   <div id="vcfDrop" style="margin:8px 0;padding:26px;border:3px dashed #16a34a;border-radius:14px;text-align:center;font-size:18px;font-weight:800;color:#15803d;cursor:pointer" onclick="$('#vcfFile').click()">📂 여기에 .vcf·.json·.spb·.ecsv.bak·네이버 .csv 파일을 끌어다 놓기 (또는 눌러서 고르기)</div>
-  <input type="file" id="vcfFile" accept=".vcf,.json,.spb,.bak,.csv,text/vcard,text/x-vcard,application/json,text/csv" multiple style="display:none" onchange="vcfQueue(this.files);this.value=''">
+  <input type="file" id="vcfFile" multiple style="display:none" onchange="vcfQueue(this.files);this.value=''">
   <div id="vcfQ"></div><div class="pbar"><i id="vcfBar"></i></div><div id="vcfMsg" class="sub"></div><div id="vcfLog" class="sub"></div>
 </div>
 
@@ -389,7 +389,18 @@ async function vcfGo(){
 (() => { const d = document.getElementById('vcfDrop'); if (!d) return;
   ['dragenter', 'dragover'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.style.background = '#dcfce7'; }));
   ['dragleave', 'drop'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.style.background = ''; }));
-  d.addEventListener('drop', e => { vcfQueue(e.dataTransfer.files); }); })();
+  d.addEventListener('drop', async e => {
+    // Ver0.209 (대표님: 덩어리 폴더도): 폴더를 놓으면 하위 폴더까지 모두 훑어 파일을 모은다 (사진·동영상·음악은 뺌)
+    const it = Array.from(e.dataTransfer.items || []).map(x => x.webkitGetAsEntry && x.webkitGetAsEntry()).filter(Boolean);
+    if (!it.some(x => x.isDirectory)) { vcfQueue(e.dataTransfer.files); return; }
+    const out = [], skip = /\.(jpe?g|png|gif|heic|heif|webp|bmp|mp4|mov|avi|mkv|3gp|mp3|m4a|wav|aac|apk|exe|dll|pdf|ico)$/i; let nd = 0;
+    const file = en => new Promise(z => en.file(z, () => z(null)));
+    const walk = async en => { if (en.isFile) { if (!skip.test(en.name)) { const f = await file(en); if (f && f.size > 0) out.push(f); } return; }
+      nd++; $('#vcfMsg').innerHTML = `<b>지금 하는 일: 놓은 폴더 훑는 중 · 폴더 ${nd}개, 파일 ${out.length}개</b>`;
+      const r = en.createReader(); for (;;) { const ents = await new Promise(z => r.readEntries(z, () => z([]))); if (!ents.length) break; for (const c of ents) await walk(c); } };
+    for (const en of it) await walk(en);
+    if (!out.length) { $('#vcfMsg').innerHTML = '<b style="color:#c62828">놓은 폴더에 살펴볼 파일이 없습니다 (사진·동영상은 뺍니다)</b>'; return; }
+    vcfQueue(out); }); })();
 // ---------- Ver0.195 (대표님 지시): 6번에 놓은 파일은 모바일 폰 연결과 상관없이 PC에 먼저 받아 둔다(받음 완료).
 // 모바일 폰이 USB나 같은 와이파이로 이어지면 [📥 모바일 폰에 내려받기] 또는 [🔍 먼저 검증]을 대표님이 고른다. 여러 파일은 프로그램이 차례로 한다.
 // 받아 둔 곳: 이 PC 브라우저 안 저장소(IndexedDB). PC 도우미나 폴더 허락이 없어도 된다. 기존 연락처는 늘 그대로.
