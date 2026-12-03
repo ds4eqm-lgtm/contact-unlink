@@ -32,6 +32,12 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </head><body>
 <header><span id="ver">Ver0.61</span><h1>묶인 연락처 풀기 PC판</h1><span class="sub" id="upd" style="margin-left:auto"></span><button class="pri" id="bUpd" onclick="updCheck(true)" title="지금 바로 새 판이 있는지 확인합니다. 있으면 받기 N% → 설치 N% 뒤 저절로 다시 켜집니다. 최신이면 최신판이라고 알려 드립니다. 백업·설정은 그대로입니다">⟳ 업데이트</button></header>
 <main>
+<div class="card" id="moveCard" style="border:3px solid #7c3aed">
+  <b style="font-size:21px">📲 새 모바일 폰으로 옮기기 (처음부터 끝까지 차례로)</b>
+  <div class="sub" style="margin:4px 0 6px">옛 모바일 폰의 연락처와 사진 원본을 PC에 백업해 두고, 그 백업을 새 모바일 폰에 그대로 넣습니다. ①부터 차례로 초록 불이 켜지면 다음으로 가세요. 옛 모바일 폰의 연락처는 하나도 바꾸지 않습니다.</div>
+  <div class="usb" id="mvSteps"></div>
+  <div class="pbar"><i id="mvBar"></i></div><div id="mvMsg" class="sub" style="font-size:16px;font-weight:700"></div>
+</div>
 <div class="card">
   <b>1. PC 보관 폴더</b> <label style="display:inline-flex;align-items:center;gap:6px;font-weight:700;margin:4px 0"><input type="checkbox" id="rootAutoChk" onchange="ls('rootAuto', this.checked ? '1' : '0');autoChkDraw()"> 모두 자동 <span class="sub" style="font-weight:400">(바꾸지 않으면 지난번 폴더 그대로 저절로 씀. 끄면 켤 때마다 폴더를 확인합니다)</span></label>
   <div class="sub">모바일 폰 백업을 보관할 PC 폴더를 한 번 골라 주세요(예: 문서 안에 "연락처보관" 폴더를 새로 만들어 고르기). 그 안에 모바일 폰과 똑같이 "묶인연락처풀기" 폴더가 생깁니다.</div>
@@ -140,7 +146,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 </main>
 <div id="big" onclick="this.style.display='none'"><img id="bigImg"></div>
 <script>
-const VER = '0.212';
+const VER = '0.214';
 document.getElementById('ver').textContent = 'Ver' + VER; // Ver0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -959,6 +965,7 @@ async function newGo(){
     for (const suf of ['_글자만.vcf', '_확인결과.txt']) { try { await fileOf(stem + suf); files.push(stem + suf); } catch(e){} }
     nStep(4, null, '④ 보내기 준비: 백업이 쓰는 사진 찾는 중'); 
     const d = JSON.parse(await (await fileOf(x.path)).text()); const shas = new Set();
+    nSentCount = (d.tables && d.tables.raw_contacts || []).filter(r => !r || r.deleted == null || String(r.deleted).slice(2) !== '1').length; // Ver0.213: ⑤ 견주기용
     for (const t of Object.values(d.tables || {})) for (const row of t) for (const v of Object.values(row)) if (typeof v === 'string' && v.startsWith('b:')) shas.add(v.split(':')[1]);
     for (const p of d.display_photos || []) shas.add(p.sha256);
     const pm = await photoMap(); let missing = 0;
@@ -995,6 +1002,70 @@ async function newGo(){
   finally { nRun = false; $('#bNew').disabled = false; }
 }
 setTimeout(newDraw, 300);
+
+// ---------- Ver0.213 (대표님 지시: 이 모바일 폰 정보를 백업받아 다른 모바일 폰으로 옮기는 절차를 아주 간단하게) ----------
+// 맨 위 칸 하나: ① 옛 모바일 폰 최신 백업 ② 새 모바일 폰에 앱 깔기(QR) ③ 번호 6자리 ④ 가장 최근 백업을 보내고 넣기(4번과 같은 일, 3단계 확인) ⑤ 백업 연락처 수와 새 모바일 폰 연락처 수 견주기
+const MV_QR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45" width="200" height="200" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM15 4h1v1h-1zM20 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM23 4h1v1h-1zM24 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM32 4h1v1h-1zM34 4h1v1h-1zM35 4h1v1h-1zM36 4h1v1h-1zM37 4h1v1h-1zM38 4h1v1h-1zM39 4h1v1h-1zM40 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM14 5h1v1h-1zM15 5h1v1h-1zM17 5h1v1h-1zM18 5h1v1h-1zM19 5h1v1h-1zM22 5h1v1h-1zM26 5h1v1h-1zM27 5h1v1h-1zM29 5h1v1h-1zM30 5h1v1h-1zM32 5h1v1h-1zM34 5h1v1h-1zM40 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM23 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM29 6h1v1h-1zM30 6h1v1h-1zM31 6h1v1h-1zM34 6h1v1h-1zM36 6h1v1h-1zM37 6h1v1h-1zM38 6h1v1h-1zM40 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM16 7h1v1h-1zM17 7h1v1h-1zM19 7h1v1h-1zM21 7h1v1h-1zM23 7h1v1h-1zM27 7h1v1h-1zM28 7h1v1h-1zM29 7h1v1h-1zM30 7h1v1h-1zM31 7h1v1h-1zM34 7h1v1h-1zM36 7h1v1h-1zM37 7h1v1h-1zM38 7h1v1h-1zM40 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM22 8h1v1h-1zM23 8h1v1h-1zM28 8h1v1h-1zM29 8h1v1h-1zM30 8h1v1h-1zM31 8h1v1h-1zM32 8h1v1h-1zM34 8h1v1h-1zM36 8h1v1h-1zM37 8h1v1h-1zM38 8h1v1h-1zM40 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM14 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM18 9h1v1h-1zM21 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM24 9h1v1h-1zM28 9h1v1h-1zM30 9h1v1h-1zM32 9h1v1h-1zM34 9h1v1h-1zM40 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h1v1h-1zM32 10h1v1h-1zM34 10h1v1h-1zM35 10h1v1h-1zM36 10h1v1h-1zM37 10h1v1h-1zM38 10h1v1h-1zM39 10h1v1h-1zM40 10h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM16 11h1v1h-1zM18 11h1v1h-1zM20 11h1v1h-1zM21 11h1v1h-1zM23 11h1v1h-1zM27 11h1v1h-1zM30 11h1v1h-1zM31 11h1v1h-1zM32 11h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM15 12h1v1h-1zM16 12h1v1h-1zM17 12h1v1h-1zM19 12h1v1h-1zM21 12h1v1h-1zM22 12h1v1h-1zM25 12h1v1h-1zM30 12h1v1h-1zM31 12h1v1h-1zM34 12h1v1h-1zM37 12h1v1h-1zM39 12h1v1h-1zM40 12h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM15 13h1v1h-1zM19 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM24 13h1v1h-1zM27 13h1v1h-1zM29 13h1v1h-1zM32 13h1v1h-1zM35 13h1v1h-1zM37 13h1v1h-1zM38 13h1v1h-1zM39 13h1v1h-1zM8 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM17 14h1v1h-1zM20 14h1v1h-1zM21 14h1v1h-1zM22 14h1v1h-1zM24 14h1v1h-1zM26 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM29 14h1v1h-1zM32 14h1v1h-1zM35 14h1v1h-1zM36 14h1v1h-1zM37 14h1v1h-1zM38 14h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM8 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM15 15h1v1h-1zM17 15h1v1h-1zM20 15h1v1h-1zM23 15h1v1h-1zM24 15h1v1h-1zM27 15h1v1h-1zM28 15h1v1h-1zM29 15h1v1h-1zM30 15h1v1h-1zM31 15h1v1h-1zM33 15h1v1h-1zM34 15h1v1h-1zM36 15h1v1h-1zM38 15h1v1h-1zM4 16h1v1h-1zM5 16h1v1h-1zM7 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM12 16h1v1h-1zM15 16h1v1h-1zM17 16h1v1h-1zM19 16h1v1h-1zM21 16h1v1h-1zM23 16h1v1h-1zM26 16h1v1h-1zM27 16h1v1h-1zM29 16h1v1h-1zM30 16h1v1h-1zM33 16h1v1h-1zM34 16h1v1h-1zM36 16h1v1h-1zM37 16h1v1h-1zM38 16h1v1h-1zM39 16h1v1h-1zM40 16h1v1h-1zM4 17h1v1h-1zM6 17h1v1h-1zM7 17h1v1h-1zM8 17h1v1h-1zM11 17h1v1h-1zM13 17h1v1h-1zM15 17h1v1h-1zM16 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM19 17h1v1h-1zM20 17h1v1h-1zM23 17h1v1h-1zM28 17h1v1h-1zM29 17h1v1h-1zM30 17h1v1h-1zM31 17h1v1h-1zM33 17h1v1h-1zM34 17h1v1h-1zM35 17h1v1h-1zM36 17h1v1h-1zM37 17h1v1h-1zM39 17h1v1h-1zM40 17h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM9 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM12 18h1v1h-1zM14 18h1v1h-1zM15 18h1v1h-1zM17 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM21 18h1v1h-1zM23 18h1v1h-1zM24 18h1v1h-1zM26 18h1v1h-1zM28 18h1v1h-1zM29 18h1v1h-1zM30 18h1v1h-1zM32 18h1v1h-1zM36 18h1v1h-1zM38 18h1v1h-1zM39 18h1v1h-1zM4 19h1v1h-1zM5 19h1v1h-1zM7 19h1v1h-1zM9 19h1v1h-1zM12 19h1v1h-1zM13 19h1v1h-1zM14 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM18 19h1v1h-1zM20 19h1v1h-1zM23 19h1v1h-1zM25 19h1v1h-1zM26 19h1v1h-1zM33 19h1v1h-1zM34 19h1v1h-1zM35 19h1v1h-1zM36 19h1v1h-1zM4 20h1v1h-1zM5 20h1v1h-1zM7 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM12 20h1v1h-1zM14 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM19 20h1v1h-1zM24 20h1v1h-1zM25 20h1v1h-1zM26 20h1v1h-1zM27 20h1v1h-1zM29 20h1v1h-1zM37 20h1v1h-1zM38 20h1v1h-1zM40 20h1v1h-1zM5 21h1v1h-1zM6 21h1v1h-1zM8 21h1v1h-1zM9 21h1v1h-1zM13 21h1v1h-1zM15 21h1v1h-1zM16 21h1v1h-1zM17 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM26 21h1v1h-1zM27 21h1v1h-1zM28 21h1v1h-1zM31 21h1v1h-1zM34 21h1v1h-1zM37 21h1v1h-1zM39 21h1v1h-1zM40 21h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM13 22h1v1h-1zM14 22h1v1h-1zM18 22h1v1h-1zM22 22h1v1h-1zM25 22h1v1h-1zM26 22h1v1h-1zM30 22h1v1h-1zM31 22h1v1h-1zM35 22h1v1h-1zM36 22h1v1h-1zM38 22h1v1h-1zM39 22h1v1h-1zM40 22h1v1h-1zM5 23h1v1h-1zM6 23h1v1h-1zM13 23h1v1h-1zM15 23h1v1h-1zM17 23h1v1h-1zM18 23h1v1h-1zM19 23h1v1h-1zM20 23h1v1h-1zM21 23h1v1h-1zM22 23h1v1h-1zM23 23h1v1h-1zM32 23h1v1h-1zM35 23h1v1h-1zM37 23h1v1h-1zM39 23h1v1h-1zM5 24h1v1h-1zM6 24h1v1h-1zM7 24h1v1h-1zM8 24h1v1h-1zM9 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM13 24h1v1h-1zM17 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM25 24h1v1h-1zM32 24h1v1h-1zM33 24h1v1h-1zM35 24h1v1h-1zM36 24h1v1h-1zM37 24h1v1h-1zM40 24h1v1h-1zM4 25h1v1h-1zM5 25h1v1h-1zM6 25h1v1h-1zM8 25h1v1h-1zM9 25h1v1h-1zM13 25h1v1h-1zM15 25h1v1h-1zM17 25h1v1h-1zM18 25h1v1h-1zM20 25h1v1h-1zM21 25h1v1h-1zM22 25h1v1h-1zM23 25h1v1h-1zM24 25h1v1h-1zM25 25h1v1h-1zM27 25h1v1h-1zM29 25h1v1h-1zM32 25h1v1h-1zM33 25h1v1h-1zM37 25h1v1h-1zM4 26h1v1h-1zM5 26h1v1h-1zM8 26h1v1h-1zM10 26h1v1h-1zM11 26h1v1h-1zM13 26h1v1h-1zM15 26h1v1h-1zM18 26h1v1h-1zM20 26h1v1h-1zM22 26h1v1h-1zM25 26h1v1h-1zM27 26h1v1h-1zM29 26h1v1h-1zM32 26h1v1h-1zM33 26h1v1h-1zM34 26h1v1h-1zM35 26h1v1h-1zM7 27h1v1h-1zM8 27h1v1h-1zM11 27h1v1h-1zM13 27h1v1h-1zM17 27h1v1h-1zM18 27h1v1h-1zM24 27h1v1h-1zM28 27h1v1h-1zM29 27h1v1h-1zM30 27h1v1h-1zM33 27h1v1h-1zM36 27h1v1h-1zM37 27h1v1h-1zM38 27h1v1h-1zM39 27h1v1h-1zM4 28h1v1h-1zM7 28h1v1h-1zM8 28h1v1h-1zM10 28h1v1h-1zM13 28h1v1h-1zM15 28h1v1h-1zM19 28h1v1h-1zM21 28h1v1h-1zM23 28h1v1h-1zM26 28h1v1h-1zM28 28h1v1h-1zM29 28h1v1h-1zM30 28h1v1h-1zM31 28h1v1h-1zM33 28h1v1h-1zM34 28h1v1h-1zM36 28h1v1h-1zM38 28h1v1h-1zM5 29h1v1h-1zM6 29h1v1h-1zM7 29h1v1h-1zM8 29h1v1h-1zM9 29h1v1h-1zM13 29h1v1h-1zM14 29h1v1h-1zM16 29h1v1h-1zM21 29h1v1h-1zM23 29h1v1h-1zM26 29h1v1h-1zM28 29h1v1h-1zM29 29h1v1h-1zM30 29h1v1h-1zM31 29h1v1h-1zM32 29h1v1h-1zM33 29h1v1h-1zM34 29h1v1h-1zM36 29h1v1h-1zM39 29h1v1h-1zM40 29h1v1h-1zM5 30h1v1h-1zM6 30h1v1h-1zM9 30h1v1h-1zM10 30h1v1h-1zM11 30h1v1h-1zM12 30h1v1h-1zM14 30h1v1h-1zM16 30h1v1h-1zM17 30h1v1h-1zM18 30h1v1h-1zM21 30h1v1h-1zM23 30h1v1h-1zM24 30h1v1h-1zM25 30h1v1h-1zM28 30h1v1h-1zM30 30h1v1h-1zM33 30h1v1h-1zM36 30h1v1h-1zM39 30h1v1h-1zM4 31h1v1h-1zM8 31h1v1h-1zM12 31h1v1h-1zM13 31h1v1h-1zM15 31h1v1h-1zM17 31h1v1h-1zM24 31h1v1h-1zM25 31h1v1h-1zM26 31h1v1h-1zM27 31h1v1h-1zM30 31h1v1h-1zM32 31h1v1h-1zM34 31h1v1h-1zM35 31h1v1h-1zM8 32h1v1h-1zM10 32h1v1h-1zM11 32h1v1h-1zM12 32h1v1h-1zM15 32h1v1h-1zM18 32h1v1h-1zM19 32h1v1h-1zM20 32h1v1h-1zM22 32h1v1h-1zM24 32h1v1h-1zM25 32h1v1h-1zM26 32h1v1h-1zM28 32h1v1h-1zM29 32h1v1h-1zM31 32h1v1h-1zM32 32h1v1h-1zM33 32h1v1h-1zM34 32h1v1h-1zM35 32h1v1h-1zM36 32h1v1h-1zM38 32h1v1h-1zM39 32h1v1h-1zM12 33h1v1h-1zM15 33h1v1h-1zM16 33h1v1h-1zM17 33h1v1h-1zM19 33h1v1h-1zM22 33h1v1h-1zM27 33h1v1h-1zM29 33h1v1h-1zM31 33h1v1h-1zM32 33h1v1h-1zM36 33h1v1h-1zM38 33h1v1h-1zM40 33h1v1h-1zM4 34h1v1h-1zM5 34h1v1h-1zM6 34h1v1h-1zM7 34h1v1h-1zM8 34h1v1h-1zM9 34h1v1h-1zM10 34h1v1h-1zM12 34h1v1h-1zM16 34h1v1h-1zM17 34h1v1h-1zM18 34h1v1h-1zM19 34h1v1h-1zM20 34h1v1h-1zM22 34h1v1h-1zM24 34h1v1h-1zM25 34h1v1h-1zM26 34h1v1h-1zM32 34h1v1h-1zM34 34h1v1h-1zM36 34h1v1h-1zM38 34h1v1h-1zM39 34h1v1h-1zM40 34h1v1h-1zM4 35h1v1h-1zM10 35h1v1h-1zM12 35h1v1h-1zM13 35h1v1h-1zM17 35h1v1h-1zM18 35h1v1h-1zM20 35h1v1h-1zM21 35h1v1h-1zM22 35h1v1h-1zM31 35h1v1h-1zM32 35h1v1h-1zM36 35h1v1h-1zM39 35h1v1h-1zM4 36h1v1h-1zM6 36h1v1h-1zM7 36h1v1h-1zM8 36h1v1h-1zM10 36h1v1h-1zM14 36h1v1h-1zM16 36h1v1h-1zM17 36h1v1h-1zM18 36h1v1h-1zM19 36h1v1h-1zM20 36h1v1h-1zM21 36h1v1h-1zM22 36h1v1h-1zM24 36h1v1h-1zM25 36h1v1h-1zM26 36h1v1h-1zM30 36h1v1h-1zM32 36h1v1h-1zM33 36h1v1h-1zM34 36h1v1h-1zM35 36h1v1h-1zM36 36h1v1h-1zM37 36h1v1h-1zM39 36h1v1h-1zM40 36h1v1h-1zM4 37h1v1h-1zM6 37h1v1h-1zM7 37h1v1h-1zM8 37h1v1h-1zM10 37h1v1h-1zM12 37h1v1h-1zM14 37h1v1h-1zM15 37h1v1h-1zM18 37h1v1h-1zM20 37h1v1h-1zM23 37h1v1h-1zM24 37h1v1h-1zM25 37h1v1h-1zM27 37h1v1h-1zM28 37h1v1h-1zM31 37h1v1h-1zM33 37h1v1h-1zM34 37h1v1h-1zM36 37h1v1h-1zM37 37h1v1h-1zM39 37h1v1h-1zM40 37h1v1h-1zM4 38h1v1h-1zM6 38h1v1h-1zM7 38h1v1h-1zM8 38h1v1h-1zM10 38h1v1h-1zM12 38h1v1h-1zM15 38h1v1h-1zM16 38h1v1h-1zM17 38h1v1h-1zM18 38h1v1h-1zM21 38h1v1h-1zM22 38h1v1h-1zM26 38h1v1h-1zM27 38h1v1h-1zM32 38h1v1h-1zM33 38h1v1h-1zM34 38h1v1h-1zM36 38h1v1h-1zM37 38h1v1h-1zM4 39h1v1h-1zM10 39h1v1h-1zM13 39h1v1h-1zM15 39h1v1h-1zM16 39h1v1h-1zM17 39h1v1h-1zM18 39h1v1h-1zM20 39h1v1h-1zM23 39h1v1h-1zM24 39h1v1h-1zM26 39h1v1h-1zM28 39h1v1h-1zM29 39h1v1h-1zM33 39h1v1h-1zM34 39h1v1h-1zM35 39h1v1h-1zM36 39h1v1h-1zM37 39h1v1h-1zM38 39h1v1h-1zM4 40h1v1h-1zM5 40h1v1h-1zM6 40h1v1h-1zM7 40h1v1h-1zM8 40h1v1h-1zM9 40h1v1h-1zM10 40h1v1h-1zM12 40h1v1h-1zM13 40h1v1h-1zM14 40h1v1h-1zM15 40h1v1h-1zM17 40h1v1h-1zM18 40h1v1h-1zM19 40h1v1h-1zM21 40h1v1h-1zM22 40h1v1h-1zM23 40h1v1h-1zM26 40h1v1h-1zM29 40h1v1h-1zM30 40h1v1h-1zM31 40h1v1h-1zM36 40h1v1h-1zM38 40h1v1h-1zM39 40h1v1h-1zM40 40h1v1h-1z" fill="#000"/></svg>';
+let mvRun = false, mvRes = null, mvOldDev = '', mvInst = false, mvBefore = null, mvT0 = 0;
+function mvAgo(t){ const h = (Date.now() - t) / 3600000; return h < 1 ? Math.max(1, Math.round(h * 60)) + '분 전' : h < 48 ? Math.round(h) + '시간 전' : Math.round(h / 24) + '일 전'; }
+function mvBkTime(b){ const m = String(b.name || '').match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : b.t || 0; }
+function mvDraw(){
+  const e = $('#mvSteps'); if (!e) return; const b = backups[0], bt = b ? mvBkTime(b) : 0, fresh = b && Date.now() - bt < 24 * 3600000;
+  const dot = v => `<span class="dot ${v === true ? 'on' : v === null ? 'wait' : ''}"></span>`;
+  const n4 = nTxt[4], n5 = nTxt[5], n2 = nTxt[2];
+  const s1 = b ? [fresh ? true : null, `① 옛 모바일 폰 백업: 가장 최근 백업 ${esc(bkWhen2(b.name))} (${mvAgo(bt)}, ${mb(b.size)})${fresh ? ' · 이것을 새 모바일 폰에 넣습니다' : ' · 하루가 지났습니다. 옛 모바일 폰을 USB 선으로 꽂거나(저절로 받음) 아래 단추로 새로 받으세요'} <button onclick="wifiGet()">📶 지금 옛 모바일 폰에서 새로 받기 (와이파이)</button>`]
+    : [false, '① 옛 모바일 폰 백업: 아직 백업이 없습니다. 옛 모바일 폰을 USB 선으로 꽂으면 저절로 받습니다 (또는 2번 와이파이)'];
+  const s2 = [mvInst ? true : null, `② 새 모바일 폰에 앱 깔기: 새 모바일 폰 카메라로 이 QR을 찍어 설치합니다<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px">${MV_QR}<span class="sub">또는 <button onclick="copyApk()">설치 주소 복사</button> 를 눌러 카카오톡으로 새 모바일 폰에 보내 엽니다.<br>설치를 막으면 "이 출처 허용"을 켭니다.</span></div><button onclick="mvInst=true;mvDraw()">${mvInst ? '✔ 깔았습니다' : '깔았습니다 (누르기)'}</button>`];
+  const s3 = [mvOldDev && n2 && n2[0] === true ? true : null, `③ 짝 맺기: 새 모바일 폰 앱 [백업·되살리기] → [📶 와이파이로 PC와 주고받기]를 누르면 나오는 번호 6자리를 넣으세요 (PC와 같은 와이파이) <input id="mvCode" inputmode="numeric" maxlength="6" size="8" style="font-size:20px;letter-spacing:3px" placeholder="번호 6자리">`];
+  const s4 = [n5 && n5[0] === true ? true : (n4 && n4[0] === false) || (n5 && n5[0] === false) ? false : null, `④ 보내고 넣기: ${n5 ? n5[1] : n4 ? n4[1] : n2 && mvRun ? n2[1] : '가장 최근 백업(연락처 + 사진 원본)을 새 모바일 폰에 보내고 바로 연락처에 넣습니다. 넣기 전에 3단계 확인을 합니다'} <button class="pri" style="font-size:18px;padding:10px 20px" ${mvRun ? 'disabled' : ''} onclick="mvGo()">▶ 보내고 넣기 시작</button>${mvRun ? ' <button onclick="stop=true">■ 멈춤</button>' : ''}`];
+  const s5 = [mvRes ? mvRes.ok : null, mvRes ? `⑤ 견주기: ${mvRes.txt}` : '⑤ 견주기: 다 넣으면 옛 모바일 폰 백업의 연락처 수와 새 모바일 폰의 연락처 수를 견주어 보여 드립니다'];
+  const code = $('#mvCode') ? $('#mvCode').value : '';
+  e.innerHTML = [s1, s2, s3, s4, s5].map(v => `<div class="st">${dot(v[0])}<b>${v[1]}</b></div>`).join('');
+  if (code && $('#mvCode')) $('#mvCode').value = code;
+  if (mvRun) { const w = $('#nBar').style.width; $('#mvBar').style.width = w; const m = $('#nMsg').innerHTML; if (m && $('#mvMsg').innerHTML !== m) $('#mvMsg').innerHTML = m + (mvT0 ? ` · 지난 시간 ${hm((Date.now() - mvT0) / 1000)}` : ''); }
+}
+function bkWhen2(n){ const m = String(n).match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/); return m ? `${+m[1]}년 ${+m[2]}월 ${+m[3]}일 ${+m[4]}시 ${m[5]}분` : n; }
+// 같은 와이파이의 모바일 폰을 모두 찾아, 번호가 맞는 모바일 폰(새 모바일 폰)과만 짝을 맺는다. 옛 모바일 폰이 켜져 있어도 헷갈리지 않는다
+async function mvPair(code){
+  const pre = []; const ap = x => { if (x && !pre.includes(x)) pre.push(x); };
+  for (const h of [ls('addr'), $('#addr').value.trim()]) if (h) ap(h.replace(/^https?:\/\//, '').split(':')[0].split('.').slice(0, 3).join('.'));
+  ['192.168.0','192.168.1','192.168.219','172.30.1','192.168.35','192.168.25','192.168.10','192.168.100','192.168.2','10.0.0','10.0.1','192.168.45','192.168.43','192.168.50','192.168.200'].forEach(ap);
+  for (const p of pre) {
+    if (stop) return null; $('#mvMsg').textContent = `지금 하는 일: 같은 와이파이에서 새 모바일 폰을 찾는 중 (${p}.*)`;
+    const hosts = []; for (let i = 1; i < 255; i++) hosts.push(p + '.' + i + ':8765'); const found = [];
+    await Promise.all(Array.from({ length: 64 }, async () => { while (hosts.length) { const h = hosts.shift(); const j = await hello(h, 1200); if (j) found.push(h); } }));
+    for (const h of found) { try { const r = await fetch('http://' + h + '/pair?k=' + encodeURIComponent(code)); if (r.status !== 200) continue; const j = await r.json(); if (j.t) return { h, t: j.t, name: j.name }; } catch(e){} }
+  }
+  return null;
+}
+async function mvGo(){
+  if (mvRun || nRun) return; const code = ($('#mvCode').value || '').replace(/\D/g, '');
+  if (!backups.length) { try { await listBackups(); } catch(e){} } if (!backups.length) return alert('PC에 백업이 없습니다. ① 옛 모바일 폰 백업부터 해 주세요.');
+  if (code.length !== 6) { $('#mvCode').focus(); $('#mvMsg').innerHTML = '<span class="bad">③ 새 모바일 폰 화면의 번호 6자리를 먼저 넣어 주세요</span>'; return; }
+  mvRun = true; stop = false; mvRes = null; nTxt = {}; mvT0 = Date.now(); mvDraw();
+  try {
+    nPick = 0; ls('pickPath', backups[0].path); newDraw();
+    const bh = await bkHead(backups[0].path); mvOldDev = bh.devId || 'x';
+    const f = await mvPair(code);
+    if (!f) throw new Error('번호가 맞는 새 모바일 폰을 같은 와이파이에서 찾지 못했습니다. 새 모바일 폰에서 [📶 와이파이로 PC와 주고받기] 화면을 켜 두었는지, 번호 6자리, PC와 같은 와이파이인지 확인해 주세요');
+    // 옛 모바일 폰 짝은 따로 적어 두고(되돌릴 수 있게), 이제부터 새 모바일 폰과 짝
+    if (ls('tok') && ls('addr') !== f.h) { ls('oldTok', ls('tok')); ls('oldAddr', ls('addr')); }
+    PH = f.h; ls('addr', f.h); ls('tok', f.t); $('#addr').value = f.h; $('#code').value = code;
+    const hj = await hello(f.h, 3000) || {}; mvBefore = hj.cnt;
+    if (bh.devId && hj.dev && hj.dev === bh.devId) throw new Error('번호가 맞은 모바일 폰이 백업을 만든 옛 모바일 폰과 같은 기계입니다 (기기 번호 ' + devShort(hj.dev) + '). 새 모바일 폰 화면의 번호를 넣어 주세요');
+    nStep(2, true, '③ 새 모바일 폰과 짝을 맺었습니다: ' + esc(hj.name || f.name || f.h) + ` (기기 번호 ${esc(devShort(hj.dev))}, 지금 연락처 ${(hj.cnt || 0).toLocaleString()}개)`);
+    await newGo();
+    if (!(nTxt[5] && nTxt[5][0] === true)) return;
+    $('#mvMsg').textContent = '지금 하는 일: ⑤ 새 모바일 폰 연락처 수 세는 중 (30초쯤)'; mvRes = { ok: null, txt: '새 모바일 폰 연락처 수를 세는 중… (30초쯤)' }; mvDraw();
+    await new Promise(z => setTimeout(z, 31000)); const h2 = await hello(PH, 4000) || {};
+    const want = nSentCount || 0, now = h2.cnt || 0, before = mvBefore || 0, ok = want > 0 && now - before >= want - 0 || (want > 0 && now >= want);
+    mvRes = { ok: !!ok, txt: `옛 모바일 폰 백업 연락처 ${want.toLocaleString()}개 → 새 모바일 폰 지금 연락처 ${now.toLocaleString()}개 (넣기 전 ${before.toLocaleString()}개). ${ok ? '✔ 모두 옮겨졌습니다. 새 모바일 폰 연락처 앱에서 바로 쓰세요.' : '⚠ 수가 다릅니다. 새 모바일 폰에 원래 있던 연락처나 동기화 때문일 수 있습니다. ④ 결과의 넣은 수를 함께 봐 주세요.'}` };
+    $('#mvBar').style.width = '100%'; $('#mvMsg').innerHTML = ok ? '<span class="ok">✔ 새 모바일 폰으로 옮기기가 끝났습니다</span>' : '<span class="bad">⚠ 수를 한 번 확인해 주세요</span>';
+  } catch(e) { $('#mvMsg').innerHTML = `<span class="bad">✖ ${esc(e.message)}</span> (아무것도 지우지 않았습니다)`; }
+  finally { mvRun = false; mvDraw(); }
+}
+let nSentCount = 0;
+setInterval(() => { if (!document.activeElement || document.activeElement.id !== 'mvCode') mvDraw(); }, 1500); setTimeout(mvDraw, 800);
 const val = v => v == null ? '' : String(v).slice(2);
 let V = { rows: [], photo: new Map() };
 async function photoMap(){
