@@ -96,12 +96,12 @@ try {
     HLog "[까닭] 앞 도우미(pid $($al[0]))가 끝 기록 없이 꺼졌습니다. 마지막으로 살아 있던 때 $alT. 짐작: $why" }
 } catch { }
 $lsOk = $false; for ($lk = 0; $lk -lt 15 -and -not $lsOk; $lk++) { try { $L.Start(); $lsOk = $true } catch { try { $pg = Invoke-RestMethod -Uri 'http://localhost:8766/ping' -TimeoutSec 2; if ($pg.ok) { exit } } catch { }; Start-Sleep -Seconds 1; $L = New-Object Net.HttpListener; $L.Prefixes.Add('http://localhost:8766/') } }; if (-not $lsOk) { HLog '[끝] 8766 문을 15초 동안 열지 못해 켜지 못함'; exit }
-HLog "[켜짐] 도우미 Ver0.210 pid $PID"; HAlive
+HLog "[켜짐] 도우미 Ver0.211 pid $PID"; HAlive
 trap { HLog ('[오류] ' + "$_".Substring(0, [math]::Min(300, "$_".Length)) + ' (줄 ' + $_.InvocationInfo.ScriptLineNumber + ')'); continue }   # Ver0.210: 예상 못 한 오류가 나도 도우미가 끝나지 않고 기록만 남기고 계속
 # Ver0.210: 도우미 지킴이. 어떤 까닭으로 꺼져도 5분 안에 저절로 다시 켠다 (창 없이 wscript로 /ping만 묻고, 대답이 없을 때만 켬)
 try {
   $gv = Join-Path $D 'helper_guard.vbs'; $batG = Join-Path $D '묶인연락처풀기_PC.bat'
-  $gps = "try { `$r = Invoke-RestMethod -Uri 'http://localhost:8766/ping' -TimeoutSec 8; if (`$r.ok) { exit } } catch { }; Add-Content -LiteralPath '$HL' -Encoding UTF8 -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' [지킴이] 도우미가 대답하지 않아 다시 켬'); `$s=[IO.File]::ReadAllText('$batG',[Text.Encoding]::UTF8); `$m='#=='+'HELP=='; iex `$s.Substring(`$s.LastIndexOf(`$m)+`$m.Length)"
+  $gps = "Start-Sleep -Seconds 20; try { `$r = Invoke-RestMethod -Uri 'http://localhost:8766/ping' -TimeoutSec 8; if (`$r.ok) { exit } } catch { }; Add-Content -LiteralPath '$HL' -Encoding UTF8 -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' [지킴이] 도우미가 대답하지 않아 다시 켬'); `$s=[IO.File]::ReadAllText('$batG',[Text.Encoding]::UTF8); `$m='#=='+'HELP=='; iex `$s.Substring(`$s.LastIndexOf(`$m)+`$m.Length)"
   $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($gps))
   $vb = 'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ' + $enc + '", 0, False'
   if (-not (Test-Path $gv) -or ([IO.File]::ReadAllText($gv) -ne $vb)) { [IO.File]::WriteAllText($gv, $vb, [Text.Encoding]::Unicode) }
@@ -1084,7 +1084,9 @@ function SelfRestart {
   HLog '[끝] 새 판으로 바꾸려고 스스로 다시 켬'; $ni.Visible = $false; try { $L.Stop(); $L.Close() } catch { }
   # Ver0.200: 실행기를 거치지 않고 새 도우미를 바로 켠다 (실행기를 거치면 그 사이 다른 실행기가 새 도우미를 끄는 일이 있었음)
   $hc2 = "`$s=[IO.File]::ReadAllText('$bat',[Text.Encoding]::UTF8); `$m='#=='+'HELP=='; iex `$s.Substring(`$s.LastIndexOf(`$m)+`$m.Length)"
-  Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-Command',$hc2)
+  $okS = $false; try { Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-Command',$hc2) -ErrorAction Stop; $okS = $true } catch { HLog ('[오류] 새 도우미를 켜지 못함: ' + "$_") }
+  # Ver0.211 (점검: 0.209가 스스로 다시 켜며 끝났는데 새 도우미가 뜨지 않음): 윈도우 작업 스케줄러 지킴이도 바로 한 번 돌린다. 지킴이는 이 프로그램과 따로 떠서, 새 도우미가 대답하지 않으면 켠다
+  try { schtasks.exe /Run /TN 'ContactUnlinkHelperGuard' 2>$null | Out-Null; HLog "[다시 켜기] 새 도우미 직접 켜기=$okS, 지킴이도 돌림" } catch { }
   [Environment]::Exit(0)
 }
 # Ver0.180 (대표님: 아이콘 그림 위에 무엇인지 글자로): 새 아이콘 파일을 받아 바탕화면·시작 메뉴 바로가기와 알림 영역 아이콘을 바꾼다 (그림은 그대로, 글자만 더함)
@@ -1150,7 +1152,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 600) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.210'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.211'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.cur = $st.cur; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
@@ -1311,7 +1313,7 @@ while ($L.IsListening) {
       $ph0 = ''; try { $ph0 = (Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json).phase } catch { }
       if ($job -and $job.State -eq 'Running' -and $ph0 -ne 'send') { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null; $autoN = 6; try { [IO.File]::WriteAllText($sf, (@{ busy = $false; last = @{ ok = $false; resume = $true; stopped = $true; msg = '5번 되살리기를 먼저 하려고 자동 백업을 멈췄습니다. 받은 것은 PC에 남았고, 다음에 이어서 합니다' } } | ConvertTo-Json -Compress -Depth 4), [Text.Encoding]::UTF8) } catch { } }
       Reply $ctx @{ ok = $true }
-    } elseif ($path -eq '/ping') { Reply $ctx @{ ok = $true; ver = '0.210'; pid = $PID }   # Ver0.200: 실행기가 새 판 도우미가 살아 있는지 묻는다
+    } elseif ($path -eq '/ping') { Reply $ctx @{ ok = $true; ver = '0.211'; pid = $PID }   # Ver0.200: 실행기가 새 판 도우미가 살아 있는지 묻는다
     } elseif ($path -eq '/restart') {
       # Ver0.166: [업데이트] 뒤 PC 도우미도 새 판으로 다시 켠다 (받는 중이면 하지 않음)
       if (($job -and $job.State -eq 'Running') -or ($wjob -and $wjob.State -eq 'Running')) { Reply $ctx @{ ok = $false; busy = $true } } else { Reply $ctx @{ ok = $true }; Start-Sleep -Milliseconds 300; SelfRestart }
