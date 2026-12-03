@@ -69,7 +69,7 @@ try {
   $alive = $null; try { $alive = Invoke-RestMethod -Uri ('http://localhost:8766/ping?t=' + [DateTime]::Now.Ticks) -TimeoutSec 3 } catch { }
   $script:keepHelper = [bool]($alive -and $alive.ok -and (-not $j -or "$($alive.ver)" -eq "$($j.pc)"))
   if ($DBG) { Write-Host ('도우미: ' + $(if ($alive) { 'Ver' + $alive.ver + ' 대답함' } else { '대답 없음' }) + $(if ($script:keepHelper) { ' → 그대로 둠' } else { ' → 새로 켬' })) }
-  if (-not $busy -and -not $script:keepHelper) { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*HELP==*' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force } }
+  if (-not $busy -and -not $script:keepHelper) { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*HELP==*' -and $_.ProcessId -ne $PID } | ForEach-Object { try { Add-Content -LiteralPath (Join-Path $D '도우미_기록.txt') -Encoding UTF8 -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + " [끝] 실행기가 예전 도우미(pid $($_.ProcessId), Ver$(if ($alive) { $alive.ver } else { '?' }))를 끄고 새 판 Ver$(if ($j) { $j.pc } else { '?' })으로 바꿈") } catch { }; Stop-Process -Id $_.ProcessId -Force } }
 } catch { }
 $hc = "`$s=[IO.File]::ReadAllText('$bat',[Text.Encoding]::UTF8); `$m='#=='+'HELP=='; iex `$s.Substring(`$s.LastIndexOf(`$m)+`$m.Length)"
 if (-not $script:keepHelper) { Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-Command',$hc) }
@@ -83,7 +83,30 @@ $D = Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC'
 # 복사는 모바일 폰 Download\묶인연락처풀기 → 보관 위치\묶인연락처풀기 로, PC에 없거나 크기가 다른 파일만. 모바일 폰 쪽은 읽기만 한다.
 $L = New-Object Net.HttpListener
 $L.Prefixes.Add('http://localhost:8766/')
-$lsOk = $false; for ($lk = 0; $lk -lt 15 -and -not $lsOk; $lk++) { try { $L.Start(); $lsOk = $true } catch { try { $pg = Invoke-RestMethod -Uri 'http://localhost:8766/ping' -TimeoutSec 2; if ($pg.ok) { exit } } catch { }; Start-Sleep -Seconds 1; $L = New-Object Net.HttpListener; $L.Prefixes.Add('http://localhost:8766/') } }; if (-not $lsOk) { exit }   # Ver0.200: 옛 도우미가 막 꺼지는 중이면 15초까지 기다렸다 켠다. 새 판 도우미가 이미 대답하면 그것을 쓴다
+# Ver0.210 (점검: 도우미가 저절로 꺼짐): 켜짐·꺼짐과 그 까닭을 도우미_기록.txt 에 남긴다. 1분마다 살아 있음 표시(helper_alive.txt)
+$HL = Join-Path $D '도우미_기록.txt'; $HA = Join-Path $D 'helper_alive.txt'
+function HLog($t) { try { Add-Content -LiteralPath $HL -Encoding UTF8 -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t); $ls0 = @(Get-Content -LiteralPath $HL -Encoding UTF8); if ($ls0.Count -gt 400) { [IO.File]::WriteAllLines($HL, [string[]]($ls0 | Select-Object -Last 300), (New-Object Text.UTF8Encoding($true))) } } catch { } }
+function HAlive { try { [IO.File]::WriteAllText($HA, ("$PID`n" + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')), (New-Object Text.UTF8Encoding($false))) } catch { } }
+try {
+  $lastLine = ''; if (Test-Path $HL) { $lastLine = @(Get-Content -LiteralPath $HL -Encoding UTF8 | Where-Object { $_ -match '\[(켜짐|끝)\]' } | Select-Object -Last 1) -join '' }
+  if ($lastLine -match '\[켜짐\]' -and (Test-Path $HA)) {
+    $al = @(Get-Content -LiteralPath $HA -Encoding UTF8); $alT = $(if ($al.Count -gt 1) { $al[1] } else { '?' }); $boot = ''; try { $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('yyyy-MM-dd HH:mm:ss') } catch { }
+    $why = '작업 관리자 등에서 강제로 끝났거나 PowerShell이 멈춤'; try { if ($boot -and $alT -ne '?' -and [DateTime]::Parse($boot) -gt [DateTime]::Parse($alT)) { $why = "PC가 꺼졌다 다시 켜짐 (켜진 때 $boot)" } } catch { }
+    try { $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error','Windows Error Reporting'; StartTime = [DateTime]::Parse($alT).AddMinutes(-2) } -MaxEvents 20 | Where-Object { $_.Message -match 'powershell' } | Select-Object -First 1; if ($ev) { $why += ' · 윈도우 오류 기록: ' + (($ev.Message -split "`n")[0]).Trim() } } catch { }
+    HLog "[까닭] 앞 도우미(pid $($al[0]))가 끝 기록 없이 꺼졌습니다. 마지막으로 살아 있던 때 $alT. 짐작: $why" }
+} catch { }
+$lsOk = $false; for ($lk = 0; $lk -lt 15 -and -not $lsOk; $lk++) { try { $L.Start(); $lsOk = $true } catch { try { $pg = Invoke-RestMethod -Uri 'http://localhost:8766/ping' -TimeoutSec 2; if ($pg.ok) { exit } } catch { }; Start-Sleep -Seconds 1; $L = New-Object Net.HttpListener; $L.Prefixes.Add('http://localhost:8766/') } }; if (-not $lsOk) { HLog '[끝] 8766 문을 15초 동안 열지 못해 켜지 못함'; exit }
+HLog "[켜짐] 도우미 Ver0.210 pid $PID"; HAlive
+trap { HLog ('[오류] ' + "$_".Substring(0, [math]::Min(300, "$_".Length)) + ' (줄 ' + $_.InvocationInfo.ScriptLineNumber + ')'); continue }   # Ver0.210: 예상 못 한 오류가 나도 도우미가 끝나지 않고 기록만 남기고 계속
+# Ver0.210: 도우미 지킴이. 어떤 까닭으로 꺼져도 5분 안에 저절로 다시 켠다 (창 없이 wscript로 /ping만 묻고, 대답이 없을 때만 켬)
+try {
+  $gv = Join-Path $D 'helper_guard.vbs'; $batG = Join-Path $D '묶인연락처풀기_PC.bat'
+  $gps = "try { `$r = Invoke-RestMethod -Uri 'http://localhost:8766/ping' -TimeoutSec 8; if (`$r.ok) { exit } } catch { }; Add-Content -LiteralPath '$HL' -Encoding UTF8 -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' [지킴이] 도우미가 대답하지 않아 다시 켬'); `$s=[IO.File]::ReadAllText('$batG',[Text.Encoding]::UTF8); `$m='#=='+'HELP=='; iex `$s.Substring(`$s.LastIndexOf(`$m)+`$m.Length)"
+  $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($gps))
+  $vb = 'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ' + $enc + '", 0, False'
+  if (-not (Test-Path $gv) -or ([IO.File]::ReadAllText($gv) -ne $vb)) { [IO.File]::WriteAllText($gv, $vb, [Text.Encoding]::Unicode) }
+  $q0 = (schtasks.exe /Query /TN 'ContactUnlinkHelperGuard' 2>$null | Out-String); if (-not $q0) { schtasks.exe /Create /F /SC MINUTE /MO 5 /TN 'ContactUnlinkHelperGuard' /TR ('wscript.exe "' + $gv + '"') 2>$null | Out-Null; HLog '[지킴이] 5분마다 살피는 지킴이를 만듦' }
+} catch { }
 # Ver0.118: 알림 영역(작업 표시줄 오른쪽 아래 ^ 안) 아이콘. 창을 X로 닫아도 여기서 계속 돌며 와이파이 자동 백업을 한다
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $ni = New-Object System.Windows.Forms.NotifyIcon
@@ -98,7 +121,7 @@ $openUi = {
 $cm = New-Object System.Windows.Forms.ContextMenuStrip
 [void]$cm.Items.Add('PC판 창 열기', $null, { & $openUi })
 [void]$cm.Items.Add('지금 와이파이로 백업 받기', $null, { $script:wPause = $false; $script:wLast = [DateTime]::MinValue; $script:seen = [DateTime]::Now.AddMinutes(-10); $script:wTick = [DateTime]::MinValue; $ni.ShowBalloonTip(3000, '묶인 연락처 풀기 PC', '모바일 폰을 찾아 바뀐 것만 받습니다', 'Info') })
-[void]$cm.Items.Add('끝내기 (다음에 윈도우를 켜면 다시 켜짐)', $null, { $ni.Visible = $false; try { $L.Stop() } catch { }; [Environment]::Exit(0) })
+[void]$cm.Items.Add('끝내기 (다음에 윈도우를 켜면 다시 켜짐)', $null, { HLog '[끝] 알림 영역 메뉴 [끝내기]를 누름'; $ni.Visible = $false; try { $L.Stop() } catch { }; [Environment]::Exit(0) })
 $ni.ContextMenuStrip = $cm; $ni.add_DoubleClick({ & $openUi }); $ni.Visible = $true
 $tf = Join-Path $D 'usb_target.txt'
 $sf = Join-Path $D 'usb_status.json'
@@ -733,7 +756,7 @@ $sendVcfAll = {
   foreach ($f in $fs) {
     $k++; $len = $f.Length; $it = $tf.ParseName($f.Name)
     if (-not ($it -and [int64]("0" + $it.ExtendedProperty('System.Size')) -eq $len)) {
-      St @{ busy = $true; phase = 'vcf'; done = $k - 1; total = $n; msg = "USB로 보내는 중 $k / ${n}: $($f.Name) ($([math]::Round($len/1MB,1))MB)" }
+      St @{ busy = $true; phase = 'vcf'; done = $k - 1; total = $n; cur = $f.Name; msg = "USB로 보내는 중 $k / ${n}: $($f.Name) ($([math]::Round($len/1MB,1))MB)" }
       $tf.CopyHere($f.FullName, 4 + 16 + 512 + 1024)
       $ok = $false; for ($w = 0; $w -lt 900; $w++) { Start-Sleep -Milliseconds 200; $it = $tf.ParseName($f.Name); if ($it -and [int64]("0" + $it.ExtendedProperty('System.Size')) -eq $len) { $ok = $true; break } }
       if (-not $ok) { St @{ busy = $false; vcfLast = @{ ok = $false; at = (Now); msg = "USB가 끊겨 $($f.Name) 를 다 보내지 못했습니다. 파일은 PC에 그대로 있고, 다시 이어지면 저절로 이어서 보냅니다" } }; return }
@@ -1058,7 +1081,7 @@ $updAt = [DateTime]::Now.AddMinutes(-28)
 $myHash = ''; try { $myHash = (Get-FileHash (Join-Path $D '묶인연락처풀기_PC.bat') -Algorithm SHA256).Hash.ToLower() } catch { }
 function SelfRestart {
   $bat = Join-Path $D '묶인연락처풀기_PC.bat'
-  $ni.Visible = $false; try { $L.Stop(); $L.Close() } catch { }
+  HLog '[끝] 새 판으로 바꾸려고 스스로 다시 켬'; $ni.Visible = $false; try { $L.Stop(); $L.Close() } catch { }
   # Ver0.200: 실행기를 거치지 않고 새 도우미를 바로 켠다 (실행기를 거치면 그 사이 다른 실행기가 새 도우미를 끄는 일이 있었음)
   $hc2 = "`$s=[IO.File]::ReadAllText('$bat',[Text.Encoding]::UTF8); `$m='#=='+'HELP=='; iex `$s.Substring(`$s.LastIndexOf(`$m)+`$m.Length)"
   Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-Command',$hc2)
@@ -1110,7 +1133,7 @@ while ($L.IsListening) {
       try { Watch } catch { }
       if ($script:backAfter -and -not ($script:job -and $script:job.State -eq 'Running')) { $script:backAfter = $false; $script:autoN = 1; $script:autoOk = $false; $script:autoAt = [DateTime]::Now } }   # Ver0.209: 6번을 먼저 보낸 뒤 미뤘던 빠른 백업을 이어서
     if (([DateTime]::Now - $updAt).TotalMinutes -ge 30) { try { SelfUpd } catch { } }
-    if (([DateTime]::Now - $wTick).TotalSeconds -ge 60) { $wTick = [DateTime]::Now; try { WifiTick } catch { }; if ($fillWant -or ([DateTime]::Now - $fillAt).TotalMinutes -ge 30) { try { FillStart } catch { } }
+    if (([DateTime]::Now - $wTick).TotalSeconds -ge 60) { $wTick = [DateTime]::Now; HAlive; try { WifiTick } catch { }; if ($fillWant -or ([DateTime]::Now - $fillAt).TotalMinutes -ge 30) { try { FillStart } catch { } }
       try { if (Test-Path $wsf) { $ws1 = Get-Content $wsf -Raw -Encoding UTF8 | ConvertFrom-Json; $tx = $(if ($ws1.busy) { '받는 중: ' + $ws1.msg } elseif ($ws1.last) { '마지막: ' + $ws1.last.msg } else { '자동 백업 대기 중' }); $ni.Text = ('묶인 연락처 풀기 PC · ' + $tx).Substring(0, [math]::Min(63, ('묶인 연락처 풀기 PC · ' + $tx).Length)) } } catch { } } }   # Ver0.116: 창이 닫혀도 끝내지 않고 1분마다 모바일 폰을 살펴 저절로 백업
   $ctx = $L.EndGetContext($a); $seen = [DateTime]::Now
   $path = $ctx.Request.Url.AbsolutePath
@@ -1127,8 +1150,8 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 600) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.209'; $o.label = $labNow; $o.pendLabel = $pendLabel
-      if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.210'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.cur = $st.cur; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
       Add-Type -AssemblyName System.Windows.Forms
@@ -1203,7 +1226,9 @@ while ($L.IsListening) {
         Reply $ctx @{ ok = $true; n = $nm }
       } elseif ($path -eq '/vqlist') {
         $l = @(Get-ChildItem -LiteralPath $vq -File | Where-Object { $_.Name -notlike '*.받는중' } | Sort-Object LastWriteTime | ForEach-Object { @{ n = $_.Name; size = $_.Length } })
-        Reply $ctx @{ ok = $true; dir = $vq; files = $l; busy = [bool]($job -and $job.State -eq 'Running') }
+        # Ver0.210 (점검: 보낸것 으로 옮긴 5개가 PC 목록에 남은 것으로 보임): 보낸것·끝낸것·못한것·뺀것 에 있는 이름도 함께 알려 준다
+        $sub0 = @{}; foreach ($k0 in @('보낸것', '끝낸것', '못한것', '뺀것')) { $p0 = Join-Path $vq $k0; $sub0[$k0] = @(if (Test-Path $p0) { Get-ChildItem -LiteralPath $p0 -File | ForEach-Object { @{ n = $_.Name; size = $_.Length; t = [DateTimeOffset]::new($_.LastWriteTime).ToUnixTimeMilliseconds() } } }) }
+        Reply $ctx @{ ok = $true; dir = $vq; files = $l; busy = [bool]($job -and $job.State -eq 'Running'); sent = $sub0['보낸것']; fin = $sub0['끝낸것']; bad = $sub0['못한것']; gone = $sub0['뺀것'] }
       } elseif ($path -eq '/vqget') {
         $vp = Join-Path $vq $nm; $bb = [IO.File]::ReadAllBytes($vp)
         $ctx.Response.Headers.Add('Access-Control-Allow-Origin', '*'); $ctx.Response.Headers.Add('Access-Control-Allow-Private-Network', 'true'); $ctx.Response.ContentType = 'application/octet-stream'; $ctx.Response.OutputStream.Write($bb, 0, $bb.Length); $ctx.Response.Close()
@@ -1286,7 +1311,7 @@ while ($L.IsListening) {
       $ph0 = ''; try { $ph0 = (Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json).phase } catch { }
       if ($job -and $job.State -eq 'Running' -and $ph0 -ne 'send') { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null; $autoN = 6; try { [IO.File]::WriteAllText($sf, (@{ busy = $false; last = @{ ok = $false; resume = $true; stopped = $true; msg = '5번 되살리기를 먼저 하려고 자동 백업을 멈췄습니다. 받은 것은 PC에 남았고, 다음에 이어서 합니다' } } | ConvertTo-Json -Compress -Depth 4), [Text.Encoding]::UTF8) } catch { } }
       Reply $ctx @{ ok = $true }
-    } elseif ($path -eq '/ping') { Reply $ctx @{ ok = $true; ver = '0.209'; pid = $PID }   # Ver0.200: 실행기가 새 판 도우미가 살아 있는지 묻는다
+    } elseif ($path -eq '/ping') { Reply $ctx @{ ok = $true; ver = '0.210'; pid = $PID }   # Ver0.200: 실행기가 새 판 도우미가 살아 있는지 묻는다
     } elseif ($path -eq '/restart') {
       # Ver0.166: [업데이트] 뒤 PC 도우미도 새 판으로 다시 켠다 (받는 중이면 하지 않음)
       if (($job -and $job.State -eq 'Running') -or ($wjob -and $wjob.State -eq 'Running')) { Reply $ctx @{ ok = $false; busy = $true } } else { Reply $ctx @{ ok = $true }; Start-Sleep -Milliseconds 300; SelfRestart }
@@ -1307,3 +1332,4 @@ while ($L.IsListening) {
     } else { Reply $ctx @{ ok = $false } }
   } catch { try { Reply $ctx @{ ok = $false; err = "$_" } } catch { } }
 }
+HLog "[끝] 도우미 문(8766)이 닫혀 끝남 (IsListening=$($L.IsListening))"
