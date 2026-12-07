@@ -22,7 +22,7 @@ $cur = '0.0'; if (Test-Path $vf) { $cur = (Get-Content $vf -Raw).Trim() }
 # 새 판 확인: 있으면 묻지 않고 받고, 지문값(SHA-256)이 맞을 때만 바꾼다
 try {
   $j = Invoke-RestMethod -Uri ($base + 'app/version.json?t=' + [DateTime]::Now.Ticks) -TimeoutSec 20
-  if ($j.pc -and ((VNum $j.pc) -gt (VNum $cur) -or -not (Test-Path $html))) {
+  if ($j.pc -and ((VNum $j.pc) -gt (VNum $cur) -or -not (Test-Path $html) -or ($j.pcSha -and (Get-FileHash $html -Algorithm SHA256).Hash.ToLower() -ne "$($j.pcSha)".ToLower()))) {   # Ver0.209: 같은 번호라도 고친 판이면 받는다
     $tmp = "$html.new"
     Invoke-WebRequest -Uri ($base + 'download/pc/contact-unlink-pc.html?t=' + [DateTime]::Now.Ticks) -OutFile $tmp -UseBasicParsing -TimeoutSec 120
     if ((Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower() -eq "$($j.pcSha)".ToLower()) { Move-Item -Force $tmp $html; Set-Content -Path $vf -Value $j.pc -Encoding ASCII } else { Remove-Item $tmp -Force }
@@ -69,7 +69,7 @@ try {
   $alive = $null; try { $alive = Invoke-RestMethod -Uri ('http://localhost:8766/ping?t=' + [DateTime]::Now.Ticks) -TimeoutSec 3 } catch { }
   $script:keepHelper = [bool]($alive -and $alive.ok -and (-not $j -or "$($alive.ver)" -eq "$($j.pc)"))
   if ($DBG) { Write-Host ('도우미: ' + $(if ($alive) { 'Ver' + $alive.ver + ' 대답함' } else { '대답 없음' }) + $(if ($script:keepHelper) { ' → 그대로 둠' } else { ' → 새로 켬' })) }
-  if (-not $busy -and -not $script:keepHelper) { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*HELP==*' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force } }
+  if (-not $busy -and -not $script:keepHelper) { Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*HELP==*' -and $_.ProcessId -ne $PID } | ForEach-Object { try { Add-Content -LiteralPath (Join-Path $D '도우미_기록.txt') -Encoding UTF8 -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + " [끝] 실행기가 예전 도우미(pid $($_.ProcessId), Ver$(if ($alive) { $alive.ver } else { '?' }))를 끄고 새 판 Ver$(if ($j) { $j.pc } else { '?' })으로 바꿈") } catch { }; Stop-Process -Id $_.ProcessId -Force } }
 } catch { }
 $hc = "`$s=[IO.File]::ReadAllText('$bat',[Text.Encoding]::UTF8); `$m='#=='+'HELP=='; iex `$s.Substring(`$s.LastIndexOf(`$m)+`$m.Length)"
 if (-not $script:keepHelper) { Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-Command',$hc) }
@@ -83,7 +83,30 @@ $D = Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC'
 # 복사는 모바일 폰 Download\묶인연락처풀기 → 보관 위치\묶인연락처풀기 로, PC에 없거나 크기가 다른 파일만. 모바일 폰 쪽은 읽기만 한다.
 $L = New-Object Net.HttpListener
 $L.Prefixes.Add('http://localhost:8766/')
-$lsOk = $false; for ($lk = 0; $lk -lt 15 -and -not $lsOk; $lk++) { try { $L.Start(); $lsOk = $true } catch { try { $pg = Invoke-RestMethod -Uri 'http://localhost:8766/ping' -TimeoutSec 2; if ($pg.ok) { exit } } catch { }; Start-Sleep -Seconds 1; $L = New-Object Net.HttpListener; $L.Prefixes.Add('http://localhost:8766/') } }; if (-not $lsOk) { exit }   # Ver0.200: 옛 도우미가 막 꺼지는 중이면 15초까지 기다렸다 켠다. 새 판 도우미가 이미 대답하면 그것을 쓴다
+# Ver0.210 (점검: 도우미가 저절로 꺼짐): 켜짐·꺼짐과 그 까닭을 도우미_기록.txt 에 남긴다. 1분마다 살아 있음 표시(helper_alive.txt)
+$HL = Join-Path $D '도우미_기록.txt'; $HA = Join-Path $D 'helper_alive.txt'
+function HLog($t) { try { Add-Content -LiteralPath $HL -Encoding UTF8 -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t); $ls0 = @(Get-Content -LiteralPath $HL -Encoding UTF8); if ($ls0.Count -gt 400) { [IO.File]::WriteAllLines($HL, [string[]]($ls0 | Select-Object -Last 300), (New-Object Text.UTF8Encoding($true))) } } catch { } }
+function HAlive { try { [IO.File]::WriteAllText($HA, ("$PID`n" + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')), (New-Object Text.UTF8Encoding($false))) } catch { } }
+try {
+  $lastLine = ''; if (Test-Path $HL) { $lastLine = @(Get-Content -LiteralPath $HL -Encoding UTF8 | Where-Object { $_ -match '\[(켜짐|끝)\]' } | Select-Object -Last 1) -join '' }
+  if ($lastLine -match '\[켜짐\]' -and (Test-Path $HA)) {
+    $al = @(Get-Content -LiteralPath $HA -Encoding UTF8); $alT = $(if ($al.Count -gt 1) { $al[1] } else { '?' }); $boot = ''; try { $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('yyyy-MM-dd HH:mm:ss') } catch { }
+    $why = '작업 관리자 등에서 강제로 끝났거나 PowerShell이 멈춤'; try { if ($boot -and $alT -ne '?' -and [DateTime]::Parse($boot) -gt [DateTime]::Parse($alT)) { $why = "PC가 꺼졌다 다시 켜짐 (켜진 때 $boot)" } } catch { }
+    try { $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error','Windows Error Reporting'; StartTime = [DateTime]::Parse($alT).AddMinutes(-2) } -MaxEvents 20 | Where-Object { $_.Message -match 'powershell' } | Select-Object -First 1; if ($ev) { $why += ' · 윈도우 오류 기록: ' + (($ev.Message -split "`n")[0]).Trim() } } catch { }
+    HLog "[까닭] 앞 도우미(pid $($al[0]))가 끝 기록 없이 꺼졌습니다. 마지막으로 살아 있던 때 $alT. 짐작: $why" }
+} catch { }
+$lsOk = $false; for ($lk = 0; $lk -lt 15 -and -not $lsOk; $lk++) { try { $L.Start(); $lsOk = $true } catch { try { $pg = Invoke-RestMethod -Uri 'http://localhost:8766/ping' -TimeoutSec 2; if ($pg.ok) { exit } } catch { }; Start-Sleep -Seconds 1; $L = New-Object Net.HttpListener; $L.Prefixes.Add('http://localhost:8766/') } }; if (-not $lsOk) { HLog '[끝] 8766 문을 15초 동안 열지 못해 켜지 못함'; exit }
+HLog "[켜짐] 도우미 Ver0.242 pid $PID"; HAlive
+trap { HLog ('[오류] ' + "$_".Substring(0, [math]::Min(300, "$_".Length)) + ' (줄 ' + $_.InvocationInfo.ScriptLineNumber + ')'); continue }   # Ver0.210: 예상 못 한 오류가 나도 도우미가 끝나지 않고 기록만 남기고 계속
+# Ver0.210: 도우미 지킴이. 어떤 까닭으로 꺼져도 5분 안에 저절로 다시 켠다 (창 없이 wscript로 /ping만 묻고, 대답이 없을 때만 켬)
+try {
+  $gv = Join-Path $D 'helper_guard.vbs'; $batG = Join-Path $D '묶인연락처풀기_PC.bat'
+  $gps = "Start-Sleep -Seconds 20; try { `$r = Invoke-RestMethod -Uri 'http://localhost:8766/ping' -TimeoutSec 8; if (`$r.ok) { exit } } catch { }; Add-Content -LiteralPath '$HL' -Encoding UTF8 -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' [지킴이] 도우미가 대답하지 않아 다시 켬'); `$s=[IO.File]::ReadAllText('$batG',[Text.Encoding]::UTF8); `$m='#=='+'HELP=='; iex `$s.Substring(`$s.LastIndexOf(`$m)+`$m.Length)"
+  $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($gps))
+  $vb = 'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ' + $enc + '", 0, False'
+  if (-not (Test-Path $gv) -or ([IO.File]::ReadAllText($gv) -ne $vb)) { [IO.File]::WriteAllText($gv, $vb, [Text.Encoding]::Unicode) }
+  $q0 = (schtasks.exe /Query /TN 'ContactUnlinkHelperGuard' 2>$null | Out-String); if (-not $q0) { schtasks.exe /Create /F /SC MINUTE /MO 5 /TN 'ContactUnlinkHelperGuard' /TR ('wscript.exe "' + $gv + '"') 2>$null | Out-Null; HLog '[지킴이] 5분마다 살피는 지킴이를 만듦' }
+} catch { }
 # Ver0.118: 알림 영역(작업 표시줄 오른쪽 아래 ^ 안) 아이콘. 창을 X로 닫아도 여기서 계속 돌며 와이파이 자동 백업을 한다
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $ni = New-Object System.Windows.Forms.NotifyIcon
@@ -98,7 +121,7 @@ $openUi = {
 $cm = New-Object System.Windows.Forms.ContextMenuStrip
 [void]$cm.Items.Add('PC판 창 열기', $null, { & $openUi })
 [void]$cm.Items.Add('지금 와이파이로 백업 받기', $null, { $script:wPause = $false; $script:wLast = [DateTime]::MinValue; $script:seen = [DateTime]::Now.AddMinutes(-10); $script:wTick = [DateTime]::MinValue; $ni.ShowBalloonTip(3000, '묶인 연락처 풀기 PC', '모바일 폰을 찾아 바뀐 것만 받습니다', 'Info') })
-[void]$cm.Items.Add('끝내기 (다음에 윈도우를 켜면 다시 켜짐)', $null, { $ni.Visible = $false; try { $L.Stop() } catch { }; [Environment]::Exit(0) })
+[void]$cm.Items.Add('끝내기 (다음에 윈도우를 켜면 다시 켜짐)', $null, { HLog '[끝] 알림 영역 메뉴 [끝내기]를 누름'; $ni.Visible = $false; try { $L.Stop() } catch { }; [Environment]::Exit(0) })
 $ni.ContextMenuStrip = $cm; $ni.add_DoubleClick({ & $openUi }); $ni.Visible = $true
 $tf = Join-Path $D 'usb_target.txt'
 $sf = Join-Path $D 'usb_status.json'
@@ -327,7 +350,7 @@ $copy = {
     $S.at = [DateTime]::Now; $sec = ([DateTime]::Now - $S.t0).TotalSeconds
     if ($S.fast) {
       $nm = @{ list = '바뀐 것 목록 받기'; check = 'PC에 이미 있는지 견주기'; copy = '바뀐 것만 받기'; compare = '모바일 폰 목록과 PC 견주기' }[$S.ph]
-      St @{ busy = $true; fast = $true; phase = $S.ph; done = $S.d; total = $S.tot; resumed = $S.resumed; msg = "빠른 백업(바뀐 것만): $nm $($S.d) / $($S.tot)개 · 새로 받음 $($S.n)개 ($([math]::Round($S.bytes/1MB,1))MB, 초당 $([math]::Round($S.bytes/1MB/[math]::Max($sec,0.1),1))MB)" + $(if ($S.bad) { " · 문제 $($S.bad)개" } else { '' }) }
+      St @{ busy = $true; fast = $true; phase = $S.ph; done = $S.d; total = $S.tot; resumed = $S.resumed; cur = $S.cur; msg = "빠른 백업(바뀐 것만): $nm $($S.d) / $($S.tot)개" + $(if ($S.cur) { " · 지금 받는 파일: $($S.cur) ($([math]::Round([math]::Max(0,$S.curLen)/1MB,1))MB)" } else { '' }) + " · 새로 받음 $($S.n)개 ($([math]::Round($S.bytes/1MB,1))MB, 초당 $([math]::Round($S.bytes/1MB/[math]::Max($sec,0.1),1))MB)" + $(if ($S.bad) { " · 문제 $($S.bad)개" } else { '' }) }
       return
     }
     $tot = [math]::Max($prev, $S.seen)
@@ -341,7 +364,7 @@ $copy = {
       if ($size -gt 0 -and $len -eq $size) { return $true }
       if ($size -le 0 -and $len -ge 0 -and $still -ge 10) { return $true }
       if ($size -gt 0 -and $len -gt 0 -and $still -ge 75) { return $true }   # Ver0.174: 모바일 폰이 알려 준 크기가 틀려 15초 동안 더 늘지 않으면, 받은 그대로 두고 지문값으로 판단한다(예전: 60초 기다린 뒤 실패)
-      if ($len -ne $last) { $last = $len; $still = 0 } else { $still++ }
+      if ($len -ne $last) { $last = $len; $still = 0; $S.curLen = $len } else { $still++ }
       if (([DateTime]::Now - $S.at).TotalSeconds -ge 5) { Prog $true } }
     return $false
   }
@@ -352,6 +375,7 @@ $copy = {
     try { if ([IO.Directory]::Exists($g)) { [IO.Directory]::Delete($g, $true) } } catch { }
     MkD $g
     Calm; if ($S.stop) { return $null }
+    $S.cur = "$($it.Name)"; $S.curLen = 0; Prog $true   # Ver0.208: 어느 파일에서 멈췄는지 도우미가 알 수 있게 (2분 넘게 소식이 없으면 그 파일을 건너뛰고 다시 시작)
     $sh.NameSpace($g).CopyHere($it, 4 + 16 + 512 + 1024)
     $last = -1; $still = 0; $got = $null
     while ($still -lt 300) { Start-Sleep -Milliseconds 200
@@ -365,6 +389,7 @@ $copy = {
         if ($len -gt 0 -and $still -ge 75) { break }   # 15초 동안 더 늘지 않으면 받은 그대로(지문값으로 판단)
       }
       if (([DateTime]::Now - $S.at).TotalSeconds -ge 5) { Prog $true } }
+    $S.cur = ''; Prog $true
     if (-not $got -or $last -lt 0 -or ($last -eq 0 -and $size -gt 0)) { try { [IO.Directory]::Delete($g, $true) } catch { }; return $null }
     # 윈도우가 아직 쓰는 중이면(임시 이름 → 진짜 이름으로 바꾸는 중 등) 끝날 때까지 기다린 뒤 마지막 이름을 쓴다
     for ($k = 0; $k -lt 40; $k++) { try { $fs = @([IO.Directory]::GetFiles($g)); if ($fs.Count -ge 1) { $got = $fs[0] }; $h0 = [IO.File]::Open($got, 'Open', 'Read', 'None'); $h0.Close(); break } catch { Start-Sleep -Milliseconds 500 } }
@@ -378,6 +403,8 @@ $copy = {
     if ($isPh -and $done.ContainsKey($key) -and (Ex $p) -and (FLen $p) -eq $done[$key]) { $S.skip++; [void]$S.files.Add(@{ rel = $rel; name = $name; size = $done[$key] }); Prog $false; return }
     $size = [int64]0; try { $size = [int64]("0" + $it.ExtendedProperty('System.Size')) } catch { }
     $ent = @{ rel = $rel; name = $name; size = $size }; [void]$S.files.Add($ent)
+    if ($S.skip8 -and $S.skip8.ContainsKey($name)) { $S.bad++; BadWhy $name '지난번 USB로 받다가 2분 넘게 멈춰 이번에는 건너뜀'; Prog $false; return }   # Ver0.208
+    if (-not $S.skip8) { $S.skip8 = @{}; try { $sk0 = JP $T '.건너뛸파일.txt'; if (Ex $sk0) { foreach ($x in [IO.File]::ReadAllLines($sk0, [Text.Encoding]::UTF8)) { if ($x.Trim()) { $S.skip8[$x.Trim()] = 1 } } } } catch { } ; if ($S.skip8.ContainsKey($name)) { $S.bad++; BadWhy $name '지난번 USB로 받다가 2분 넘게 멈춰 이번에는 건너뜀'; Prog $false; return } }
     if ((Ex $p) -and ($size -le 0 -or (FLen $p) -eq $size) -and -not ($isPh -and -not $done.ContainsKey($key))) { $S.skip++; Prog $false; return }
     if ($rel -eq '' -and $ren.ContainsKey($name)) { $p2 = JP $dst $ren[$name]; if ((Ex $p2) -and ($size -le 0 -or (FLen $p2) -eq $size)) { $S.skip++; Prog $false; return } }   # 이름을 붙여 둔 백업
     if ($isPh -and (Ex $p) -and (FLen $p) -eq $size) {
@@ -451,10 +478,12 @@ $copy = {
     $rootIt = $null; for ($k = 0; $k -lt 3 -and $null -eq $rootIt; $k++) { try { $rootIt = @($r.cu.GetFolder.Items()) } catch { Start-Sleep -Seconds 2 } }
     if ($null -eq $rootIt) { BadWhy '빠른 백업' 'USB로 모바일 폰 백업 폴더 맨 위를 읽지 못함'; return $false }
     $S.rootIt = $rootIt; $S.rootBy = @{}; $S.rootBase = @{}
+    $skipF = JP $T '.건너뛸파일.txt'; if (-not $S.skip8) { $S.skip8 = @{} }; try { if (Ex $skipF) { foreach ($x in [IO.File]::ReadAllLines($skipF, [Text.Encoding]::UTF8)) { if ($x.Trim()) { $S.skip8[$x.Trim()] = 1 } } } } catch { }   # Ver0.208: 지난번 2분 넘게 멈췄던 파일
     foreach ($x in $rootIt) { if (-not $x.IsFolder) { $fx = FN $x; $S.rootBy[$fx] = $x; $bx = [IO.Path]::GetFileNameWithoutExtension($fx); if ($S.rootBase.ContainsKey($bx)) { $S.rootBase[$bx] = $null } else { $S.rootBase[$bx] = $x } } }
     Diag $rootIt
     $li = @($rootIt | Where-Object { -not $_.IsFolder -and (FN $_) -match '^_파일목록( \(\d+\))?(\.txt)?$' } | Sort-Object { $_.ModifyDate } -Descending)
     $S.packIt = @($rootIt | Where-Object { -not $_.IsFolder -and (FN $_) -match '^_사진묶음( \(\d+\))?(\.zip)?$' } | Sort-Object { $_.ModifyDate } -Descending) | Select-Object -First 1
+    if ($S.packIt -and $S.skip8.ContainsKey("$($S.packIt.Name)")) { BadWhy '_사진묶음' '지난번 USB로 받다가 2분 넘게 멈춰 이번에는 건너뜀 (사진은 하나씩 받거나 와이파이로 받음)'; $S.packIt = $null }
     if (-not $li.Count) { BadWhy '빠른 백업' "모바일 폰 앱이 만든 _파일목록.txt 가 USB에 보이지 않음 (맨 위 파일 $($rootIt.Count)개). 예전 방식으로 하나씩 받습니다"; $S.whyInfo = 1; return $false }
     $lp = GetIt $li[0] $tmpD 0
     if (-not $lp) { BadWhy '빠른 백업' '_파일목록.txt 를 USB로 받지 못함'; return $false }
@@ -512,6 +541,7 @@ $copy = {
       if (Ex (JP $T '.stop')) { $S.stop = $true; break }
       $isP = $e.p.StartsWith('사진원본/'); $nm = [IO.Path]::GetFileName($e.rel)
       $got = $null
+      if ($S.skip8.ContainsKey($nm) -or $S.skip8.ContainsKey([IO.Path]::GetFileNameWithoutExtension($nm))) { $S.bad++; BadWhy $nm '지난번 USB로 받다가 2분 넘게 멈춰 이번에는 건너뜀 (와이파이 백업이나 다음 USB 때 다시 받음)'; $S.d++; Prog $false; continue }
       if ($isP) {   # 숨은 사진이 30개 넘게 안 보이면 나머지 사진은 USB로 하나씩 찾지 않는다(헛걸음으로 시간 쓰지 않게)
         if ($phF -and $S.miss -lt 30) { $it0 = $null; try { $it0 = $phF.ParseName($nm) } catch { }; if ($it0) { try { $got = GetIt $it0 (JP $tmpD 'one') $e.size } catch { } } } }
       else { $it1 = $S.rootBy[$nm]; if (-not $it1) { $it1 = $S.rootBase[$nm] }; if (-not $it1) { $it1 = $S.rootBase[[IO.Path]::GetFileNameWithoutExtension($nm)] }   # Ver0.175: 확장자가 빠진 이름으로 보여도 찾는다
@@ -726,7 +756,7 @@ $sendVcfAll = {
   foreach ($f in $fs) {
     $k++; $len = $f.Length; $it = $tf.ParseName($f.Name)
     if (-not ($it -and [int64]("0" + $it.ExtendedProperty('System.Size')) -eq $len)) {
-      St @{ busy = $true; phase = 'vcf'; done = $k - 1; total = $n; msg = "USB로 보내는 중 $k / ${n}: $($f.Name) ($([math]::Round($len/1MB,1))MB)" }
+      St @{ busy = $true; phase = 'vcf'; done = $k - 1; total = $n; cur = $f.Name; msg = "USB로 보내는 중 $k / ${n}: $($f.Name) ($([math]::Round($len/1MB,1))MB)" }
       $tf.CopyHere($f.FullName, 4 + 16 + 512 + 1024)
       $ok = $false; for ($w = 0; $w -lt 900; $w++) { Start-Sleep -Milliseconds 200; $it = $tf.ParseName($f.Name); if ($it -and [int64]("0" + $it.ExtendedProperty('System.Size')) -eq $len) { $ok = $true; break } }
       if (-not $ok) { St @{ busy = $false; vcfLast = @{ ok = $false; at = (Now); msg = "USB가 끊겨 $($f.Name) 를 다 보내지 못했습니다. 파일은 PC에 그대로 있고, 다시 이어지면 저절로 이어서 보냅니다" } }; return }
@@ -817,6 +847,7 @@ function FillStart {
   $script:fillJob = Start-Job -ScriptBlock { param($fs, $roots) . ([ScriptBlock]::Create($fs)); foreach ($B in $roots) { if (-not [IO.Directory]::Exists($B)) { continue }; foreach ($dd in @([IO.Directory]::GetDirectories($B))) { if ([IO.Path]::GetFileName($dd) -match '^\d{4}년 .*연락처 백업$') { try { $null = FillPh $B $dd } catch { } } } } } -ArgumentList $finder.ToString(), $roots
   $script:fillWant = $false; $script:fillAt = [DateTime]::Now
 }
+$lastFound = $false; $vqAt = [DateTime]::MinValue; $backAfter = $false; $jobCopy = $false; $lastR = $null; $lastDv = $null   # Ver0.208/0.209
 $uTick = [DateTime]::MinValue; $pTick = [DateTime]::MinValue; $uWas = $false   # Ver0.166: 처음 켤 때 이미 꽂혀 있어도 창 없이 뒤에서 받는다 (창은 열지 않음)
 function DevOf($r) {   # Ver0.122: 모바일 폰 앱이 적어 둔 _기기번호.txt (같은 기종이라도 기계마다 번호가 다름)
   try { $di = $null; foreach ($y in $r.cu.GetFolder.Items()) { if ($y.Name -eq '_기기번호.txt' -or $y.Name -eq '_기기번호') { $di = $y; break } }
@@ -874,34 +905,105 @@ function StartCopy($label) {
   $script:userStop = $false   # Ver0.179: 손으로 시작하면 멈춤을 푼다
   $T = Target; New-Item -ItemType Directory -Force -Path $T | Out-Null
   Remove-Item (Join-Path $T '.stop') -Force -ErrorAction SilentlyContinue; Remove-Item $sf -Force -ErrorAction SilentlyContinue
-  $script:job = Start-Job -ScriptBlock $copy -ArgumentList $T, $sf, $finder.ToString()
+  $script:job = Start-Job -ScriptBlock $copy -ArgumentList $T, $sf, $finder.ToString(); $script:jobCopy = $true
   $script:autoN = [math]::Max(1, $script:autoN + 1); $script:autoAt = [DateTime]::Now; $script:pfHide = $false; $script:cdAt = $null
   $l = CleanLabel $label; if ($l) { $script:pendLabel = $l }
 }
 $cdAt = $null; $cdStop = $false
 function MyDevs { if (Test-Path $devsF) { return @(Get-Content $devsF -Encoding UTF8 | Where-Object { $_ }) }; return @() }
+# Ver0.209 (점검: WPD 모바일 폰이 오류 상태면 USB 살피기가 멈추고 도우미 전체가 대답하지 않다가 꺼짐):
+# 모바일 폰(USB) 살피기는 도우미와 따로 도는 작은 일꾼이 4초마다 하고 결과만 파일(usb_poll.json)에 적는다. 도우미는 그 파일만 읽어 절대 멈추지 않는다.
+# 일꾼이 45초 넘게 아무것도 적지 못하면(모바일 폰이 대답하지 않음) 도우미가 일꾼을 끝내고 새로 켠다.
+$pollF = Join-Path $D 'usb_poll.json'; $pollBusyF = Join-Path $D 'usb_poll_busy'; $pollJob = $null; $pollHung = 0; $pollHungAt = [DateTime]::MinValue
+$pollSb = {
+  param($PF, $BF, $finderText, $DD)
+  . ([ScriptBlock]::Create($finderText))
+  $sh = New-Object -ComObject Shell.Application; $devKey = ''; $devVal = @('', '')
+  function W($o) { try { [IO.File]::WriteAllText($PF, ($o | ConvertTo-Json -Compress), [Text.Encoding]::UTF8) } catch { } }
+  while ($true) {
+    $o = @{ at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); has = $false; phone = ''; mtp = $false; found = $false; dev = ''; devModel = ''; stage = 'devs' }
+    try { foreach ($d0 in $sh.NameSpace(17).Items()) { if ($d0.IsFolder -and "$($d0.Path)" -match 'usb#|wpdbusenum|\\\\\?\\') { $o.has = $true; $o.phone = $d0.Name; break } } } catch { }
+    W $o
+    if ($o.has -and -not (Test-Path $BF)) {   # 도우미가 USB로 일하는 중이면 모바일 폰 폴더는 훑지 않는다(받는 속도를 빼앗지 않게)
+      try { $r = FindCU $sh; $o.mtp = [bool]$r.mtp; $o.found = [bool]$r.cu
+        if ($r.cu) { $di = $null; foreach ($y in $r.cu.GetFolder.Items()) { if ($y.Name -eq '_기기번호.txt' -or $y.Name -eq '_기기번호') { $di = $y; break } }
+          if ($di) { $key = "$($r.phone)|$($di.ModifyDate)|$($di.Size)"; if ($devKey -ne $key) { $tmpD = Join-Path $DD 'devtmp'; Remove-Item $tmpD -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force -Path $tmpD | Out-Null
+              $sh.NameSpace($tmpD).CopyHere($di, 0x614); $tf2 = Join-Path $tmpD '_기기번호.txt'; for ($i = 0; $i -lt 30 -and -not (Test-Path $tf2); $i++) { Start-Sleep -Milliseconds 100 }; Start-Sleep -Milliseconds 200
+              if (Test-Path $tf2) { $ln = @((Get-Content $tf2 -Raw -Encoding UTF8) -split "`n"); $devVal = @($ln[0].Trim(), $(if ($ln.Count -gt 1) { $ln[1].Trim() } else { '' })); $devKey = $key } }
+            if ($devKey -eq $key) { $o.dev = $devVal[0]; $o.devModel = $devVal[1] } } } } catch { }
+      $o.stage = 'full'
+    } elseif ($o.has) { $o.stage = 'busy' }
+    $o.at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); W $o
+    Start-Sleep -Seconds 4
+  }
+}
+$pollLast = $null
+function PollGet { try { if (Test-Path $pollF) { $script:pollLast = Get-Content $pollF -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }; return $script:pollLast }
+function PollTick {
+  try { if ($script:job -and $script:job.State -eq 'Running') { if (-not (Test-Path $pollBusyF)) { [IO.File]::WriteAllText($pollBusyF, '1') } } elseif (Test-Path $pollBusyF) { Remove-Item $pollBusyF -Force } } catch { }
+  $age = 999; try { if (Test-Path $pollF) { $age = ([DateTime]::Now - (Get-Item $pollF).LastWriteTime).TotalSeconds } } catch { }
+  $alive = $script:pollJob -and $script:pollJob.State -eq 'Running'
+  if ($alive -and $age -lt 45) { return }
+  if ($alive) { $script:pollHung++; $script:pollHungAt = [DateTime]::Now; try { Stop-Job $script:pollJob; Remove-Job $script:pollJob -Force } catch { }   # 모바일 폰이 대답하지 않아 일꾼이 멈춤 → 끝내고 새로
+    try { $ni.ShowBalloonTip(5000, '묶인 연락처 풀기 PC', '모바일 폰이 USB로 대답하지 않습니다(멈춤). 다시 이어서 살핍니다. 오래 가면 USB 선을 뽑았다 꽂아 주세요', 'Warning') } catch { } }
+  elseif ($script:pollJob) { try { Remove-Job $script:pollJob -Force } catch { } }
+  try { Remove-Item $pollF -Force -ErrorAction SilentlyContinue } catch { }
+  $script:pollJob = Start-Job -ScriptBlock $pollSb -ArgumentList $pollF, $pollBusyF, $finder.ToString(), $D
+}
+# 도우미가 쓰는 모바일 폰 상태 (FindCU 와 같은 모양, cu 는 찾았는지만)
+function PollR { $p = PollGet; $fresh = $p -and ([DateTimeOffset]::Now.ToUnixTimeMilliseconds() - [int64]$p.at) -lt 45000; if (-not $fresh) { return @{ phone = ''; mtp = $false; cu = $null; has = $false } }
+  return @{ phone = "$($p.phone)"; mtp = [bool]$p.mtp; cu = $(if ($p.found) { $true } else { $null }); has = [bool]$p.has } }
+function PollDv { $p = PollGet; if ($p -and $p.dev) { return @("$($p.dev)", "$($p.devModel)") }; return @('', '') }
+function DevName { try { foreach ($d0 in $script:sh.NameSpace(17).Items()) { if ($d0.IsFolder -and "$($d0.Path)" -match 'usb#|wpdbusenum|\\\\\?\\') { return $d0.Name } } } catch { }; return '' }
+# Ver0.208 (대표님: 3번 빠른 백업이 1/450에서 10분 넘게 멈춤): 파일 하나를 받다가 2분 넘게 아무 소식이 없으면 그 파일을 적어 두고 끝낸 뒤 다시 시작한다. 다음에는 그 파일을 건너뛴다
+function Watch {
+  if (-not ($script:job -and $script:job.State -eq 'Running' -and $script:jobCopy -and (Test-Path $sf))) { return }
+  $age = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ($age -lt 120) { return }
+  $cur = ''; try { $cur = "$((Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json).cur)" } catch { }
+  if (-not $cur) { return }   # 파일을 받는 중이 아니면(큰 폴더 목록 읽기 등) 예전처럼 10분까지 기다린다
+  try { Stop-Job $script:job; Remove-Job $script:job -Force } catch { }; $script:job = $null; $script:jobCopy = $false
+  try { Add-Content -LiteralPath (Join-Path (Target) '.건너뛸파일.txt') -Value $cur -Encoding UTF8 } catch { }
+  try { [IO.File]::WriteAllText($sf, (@{ busy = $false; last = @{ ok = $false; at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); msg = "USB로 $cur 를 받다가 2분 넘게 멈춰, 그 파일은 건너뛰고 45초 뒤 다시 시작합니다" } } | ConvertTo-Json -Compress -Depth 4), [Text.Encoding]::UTF8) } catch { }
+  $script:autoN = 1; $script:autoOk = $false; $script:autoAt = [DateTime]::Now
+  try { $ni.ShowBalloonTip(5000, '묶인 연락처 풀기 PC', "USB 백업이 $cur 에서 2분 넘게 멈춰, 그 파일만 건너뛰고 다시 시작합니다", 'Info') } catch { }
+}
+# Ver0.209 (대표님: 6번 파란 칸에 놓으면 저절로): 6번에 받아 둔 파일이 있고 모바일 폰이 USB로 보이면 빠른 백업보다 먼저 보낸다. 다 보내면 백업을 다시 이어서 한다
+function VqAuto {
+  if ($script:userStop -or ([DateTime]::Now - $script:vqAt).TotalSeconds -lt 60) { return $false }
+  $vqd = Join-Path (Target) '6번_더할파일'; if (-not (Test-Path -LiteralPath $vqd)) { return $false }
+  if (-not @(Get-ChildItem -LiteralPath $vqd -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.받는중' }).Count) { return $false }
+  $r0 = PollR; if (-not $r0.cu) { if (-not ($script:job -and $script:job.State -eq 'Running' -and $script:lastFound)) { return $false } }   # 일하는 중에는 일꾼이 폴더를 훑지 않으므로 지난번 결과를 쓴다
+  $dv = PollDv; $mine = @(MyDevs); if ($dv[0] -and $mine.Count -and -not ($mine -contains $dv[0])) { return $false }
+  $script:vqAt = [DateTime]::Now
+  if ($script:job -and $script:job.State -eq 'Running') { if (-not $script:jobCopy) { return $false }; try { Stop-Job $script:job; Remove-Job $script:job -Force } catch { }; $script:backAfter = $true }   # 명령 먼저: 빠른 백업은 잠깐 미룬다
+  Remove-Item $sf -Force -ErrorAction SilentlyContinue
+  $script:job = Start-Job -Name 'cuvq' -ScriptBlock $sendVcfAll -ArgumentList $sf, $finder.ToString(), $vqd, 'auto'; $script:jobCopy = $false; $script:backAfter = $true
+  try { $ni.ShowBalloonTip(5000, '묶인 연락처 풀기 PC', '6번에 받아 둔 연락처 파일을 USB로 모바일 폰에 보냅니다. 모바일 폰 앱이 차례로 더합니다', 'Info') } catch { }
+  return $true
+}
 function AutoUsb {
+  try { if (VqAuto) { return } } catch { }
   if ($script:job -and $script:job.State -eq 'Running') { return }
   # Ver0.193: 5번 되살리기를 보내다 USB가 끊겼거나 PC·모바일 폰이 꺼졌다 켜졌으면, 다시 이어지자마자 남은 것만 이어서 보낸다 (멈춤 단추를 눌렀으면 하지 않음)
   $resF = Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC\보내기이어하기.json'
   if ((Test-Path $resF) -and -not $script:userStop -and -not $script:resHold) {
     if (([DateTime]::Now - $script:resAt).TotalSeconds -lt 30) { return }
-    $r0 = FindCU $script:sh; if (-not $r0.phone) { return }
+    $r0 = PollR; if (-not $r0.phone) { return }
     $script:resAt = [DateTime]::Now; $T = Target; Remove-Item (Join-Path $T '.stop') -Force -ErrorAction SilentlyContinue
     $body = [IO.File]::ReadAllText($resF, [Text.Encoding]::UTF8)
-    $script:job = Start-Job -ScriptBlock $send -ArgumentList $T, $sf, $finder.ToString(), $body; $script:autoN = 6
+    $script:job = Start-Job -ScriptBlock $send -ArgumentList $T, $sf, $finder.ToString(), $body; $script:jobCopy = $false; $script:autoN = 6
     try { $ni.ShowBalloonTip(5000, '묶인 연락처 풀기 PC', '5번 되살리기를 멈춘 곳부터 이어서 모바일 폰으로 보냅니다', 'Info') } catch { }
     return
   }
   # Ver0.179 (대표님: 멈춤을 누르면 저절로 다시 시작하지 말 것): 멈춤을 누른 뒤에는 USB를 뽑거나 [바로 시작]·[지금 바로 시작]을 누를 때까지 쉰다
-  if ($script:userStop) { $r0 = $null; try { $r0 = FindCU $script:sh } catch { }; if (-not ($r0 -and $r0.cu)) { $script:userStop = $false; $script:autoN = 0; $script:autoOk = $false; $script:cdAt = $null; $script:cdStop = $false }; return }
+  if ($script:userStop) { $r0 = $null; try { $r0 = PollR } catch { }; if (-not ($r0 -and $r0.cu)) { $script:userStop = $false; $script:autoN = 0; $script:autoOk = $false; $script:cdAt = $null; $script:cdStop = $false }; return }
   if ($script:job -and $script:autoN -gt 0 -and (Test-Path $sf)) { try { $st0 = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; if ($st0.last -and $st0.last.ok) { if (-not $script:autoOk) { $script:autoOk = $true; $dv0 = $script:autoDev; if ($dv0 -and -not ((MyDevs) -contains $dv0)) { Add-Content -Path $devsF -Value $dv0 -Encoding UTF8 } } } } catch { } }
   if ($script:autoOk -or $script:autoN -ge 6 -or (Test-Path $aoff)) { return }
   if (([DateTime]::Now - $script:autoAt).TotalSeconds -lt $(if ($script:autoN) { 45 } else { 0 })) { return }
   if (([DateTime]::Now - $script:seen).TotalSeconds -lt 20 -and $script:autoN -eq 0) { $script:cdAt = $null; return }   # PC판 창이 열려 있으면 창이 10, 9, … 1을 보여 주고 시작한다
-  $r = FindCU $script:sh; if (-not $r.cu) { return }
+  $r = PollR; if (-not $r.cu) { return }
   if (-not (Test-Path $tf)) { if (-not $script:uiOpened -and ([DateTime]::Now - $script:helpStart).TotalSeconds -gt 30) { $script:uiOpened = $true; $ni.ShowBalloonTip(5000, '묶인 연락처 풀기 PC', 'USB로 모바일 폰이 꽂혔습니다. 처음 한 번만 PC 보관 위치를 정하도록 PC판 창을 엽니다', 'Info'); & $openUi }; return }
-  $dv = DevOf $r; $mine = @(MyDevs)
+  $dv = PollDv; $mine = @(MyDevs)
   if ($dv[0] -and $mine.Count -and -not ($mine -contains $dv[0])) { if (-not $script:uiOpened) { $script:uiOpened = $true; $ni.ShowBalloonTip(6000, '묶인 연락처 풀기 PC', "다른 기계의 모바일 폰이라 저절로 받지 않습니다 ($($dv[1]))", 'Warning') }; return }
   $script:autoDev = $dv[0]
   if ($script:autoN -eq 0) {   # Ver0.168: 처음에는 작은 창에 10, 9, … 1을 보여 준 뒤 시작 (그 사이 [지금 바로 시작 (수동)]으로 이름을 붙여 시작할 수 있음)
@@ -979,10 +1081,12 @@ $updAt = [DateTime]::Now.AddMinutes(-28)
 $myHash = ''; try { $myHash = (Get-FileHash (Join-Path $D '묶인연락처풀기_PC.bat') -Algorithm SHA256).Hash.ToLower() } catch { }
 function SelfRestart {
   $bat = Join-Path $D '묶인연락처풀기_PC.bat'
-  $ni.Visible = $false; try { $L.Stop(); $L.Close() } catch { }
+  HLog '[끝] 새 판으로 바꾸려고 스스로 다시 켬'; $ni.Visible = $false; try { $L.Stop(); $L.Close() } catch { }
   # Ver0.200: 실행기를 거치지 않고 새 도우미를 바로 켠다 (실행기를 거치면 그 사이 다른 실행기가 새 도우미를 끄는 일이 있었음)
   $hc2 = "`$s=[IO.File]::ReadAllText('$bat',[Text.Encoding]::UTF8); `$m='#=='+'HELP=='; iex `$s.Substring(`$s.LastIndexOf(`$m)+`$m.Length)"
-  Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-Command',$hc2)
+  $okS = $false; try { Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-Command',$hc2) -ErrorAction Stop; $okS = $true } catch { HLog ('[오류] 새 도우미를 켜지 못함: ' + "$_") }
+  # Ver0.211 (점검: 0.209가 스스로 다시 켜며 끝났는데 새 도우미가 뜨지 않음): 윈도우 작업 스케줄러 지킴이도 바로 한 번 돌린다. 지킴이는 이 프로그램과 따로 떠서, 새 도우미가 대답하지 않으면 켠다
+  try { schtasks.exe /Run /TN 'ContactUnlinkHelperGuard' 2>$null | Out-Null; HLog "[다시 켜기] 새 도우미 직접 켜기=$okS, 지킴이도 돌림" } catch { }
   [Environment]::Exit(0)
 }
 # Ver0.180 (대표님: 아이콘 그림 위에 무엇인지 글자로): 새 아이콘 파일을 받아 바탕화면·시작 메뉴 바로가기와 알림 영역 아이콘을 바꾼다 (그림은 그대로, 글자만 더함)
@@ -1009,7 +1113,7 @@ function SelfUpd($force) {
   function VN($v) { $p = "$v".Split('.'); return [int]$p[0] * 1000 + [int]$p[1] }
   $cur = '0.0'; if (Test-Path $vf) { $cur = (Get-Content $vf -Raw).Trim() }
   IconUpd $base
-  if ($j.pc -and (VN $j.pc) -gt (VN $cur)) { $tmp = "$html.new"; Invoke-WebRequest -Uri ($base + 'download/pc/contact-unlink-pc.html?t=' + [DateTime]::Now.Ticks) -OutFile $tmp -UseBasicParsing -TimeoutSec 120
+  if ($j.pc -and ((VN $j.pc) -gt (VN $cur) -or ($j.pcSha -and (Test-Path $html) -and (Get-FileHash $html -Algorithm SHA256).Hash.ToLower() -ne "$($j.pcSha)".ToLower()))) { $tmp = "$html.new"; Invoke-WebRequest -Uri ($base + 'download/pc/contact-unlink-pc.html?t=' + [DateTime]::Now.Ticks) -OutFile $tmp -UseBasicParsing -TimeoutSec 120
     if ((Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower() -eq "$($j.pcSha)".ToLower()) { Move-Item -Force $tmp $html; Set-Content -Path $vf -Value $j.pc -Encoding ASCII } else { Remove-Item $tmp -Force } }
   if ($j.batSha -and ((Get-FileHash $bat -Algorithm SHA256).Hash.ToLower() -ne "$($j.batSha)".ToLower())) { $tb = "$bat.new"; Invoke-WebRequest -Uri ($base + 'download/pc/' + [Uri]::EscapeDataString('묶인연락처풀기_PC.bat') + '?t=' + [DateTime]::Now.Ticks) -OutFile $tb -UseBasicParsing -TimeoutSec 60
     if ((Get-FileHash $tb -Algorithm SHA256).Hash.ToLower() -eq "$($j.batSha)".ToLower()) { Move-Item -Force $tb $bat; $ni.ShowBalloonTip(3000, '묶인 연락처 풀기 PC', "PC 도우미를 새 판 Ver$($j.pc)(으)로 바꿉니다 (받기 100% → 설치 중)", 'Info'); Start-Sleep -Seconds 3; SelfRestart } else { Remove-Item $tb -Force } }
@@ -1023,28 +1127,33 @@ function Reply($ctx, $obj) {
 while ($L.IsListening) {
   $a = $L.BeginGetContext($null, $null)
   while (-not $a.AsyncWaitHandle.WaitOne(200)) { [System.Windows.Forms.Application]::DoEvents()
-    if (([DateTime]::Now - $uTick).TotalSeconds -ge 4) { $uTick = [DateTime]::Now; try { $has = $false; foreach ($d0 in $sh.NameSpace(17).Items()) { if ($d0.IsFolder -and "$($d0.Path)" -match 'usb#|wpdbusenum|\\\\\?\\') { $has = $true; break } }
+    if (([DateTime]::Now - $uTick).TotalSeconds -ge 4) { $uTick = [DateTime]::Now; try { PollTick } catch { }; try { $pr0 = PollR; $has = $pr0.has; if ($pr0.cu) { $script:lastFound = $true } elseif ((PollGet).stage -eq 'full') { $script:lastFound = $false }
         if ($has -and -not $uWas) { $plugAt = [DateTime]::Now; $autoN = 0; $autoOk = $false; $uiOpened = $false; $autoAt = [DateTime]::MinValue; $cdAt = $null; $cdStop = $false; $labBase = ''; $labNow = '' }   # 새로 꽂을 때마다 처음부터 셈
         if ($has) { try { AutoUsb } catch { } }   # Ver0.166: 창을 열지 않고 도우미가 바로 받는다 (예전 Ver0.122는 창을 열었음)
         $uWas = $has } catch { } }
-    if (([DateTime]::Now - $pTick).TotalMilliseconds -ge 1000) { $pTick = [DateTime]::Now; try { PTick } catch { } }
+    if (([DateTime]::Now - $pTick).TotalMilliseconds -ge 1000) { $pTick = [DateTime]::Now; try { PTick } catch { }
+      try { Watch } catch { }
+      if ($script:backAfter -and -not ($script:job -and $script:job.State -eq 'Running')) { $script:backAfter = $false; $script:autoN = 1; $script:autoOk = $false; $script:autoAt = [DateTime]::Now } }   # Ver0.209: 6번을 먼저 보낸 뒤 미뤘던 빠른 백업을 이어서
     if (([DateTime]::Now - $updAt).TotalMinutes -ge 30) { try { SelfUpd } catch { } }
-    if (([DateTime]::Now - $wTick).TotalSeconds -ge 60) { $wTick = [DateTime]::Now; try { WifiTick } catch { }; if ($fillWant -or ([DateTime]::Now - $fillAt).TotalMinutes -ge 30) { try { FillStart } catch { } }
+    if (([DateTime]::Now - $wTick).TotalSeconds -ge 60) { $wTick = [DateTime]::Now; HAlive; try { WifiTick } catch { }; if ($fillWant -or ([DateTime]::Now - $fillAt).TotalMinutes -ge 30) { try { FillStart } catch { } }
       try { if (Test-Path $wsf) { $ws1 = Get-Content $wsf -Raw -Encoding UTF8 | ConvertFrom-Json; $tx = $(if ($ws1.busy) { '받는 중: ' + $ws1.msg } elseif ($ws1.last) { '마지막: ' + $ws1.last.msg } else { '자동 백업 대기 중' }); $ni.Text = ('묶인 연락처 풀기 PC · ' + $tx).Substring(0, [math]::Min(63, ('묶인 연락처 풀기 PC · ' + $tx).Length)) } } catch { } } }   # Ver0.116: 창이 닫혀도 끝내지 않고 1분마다 모바일 폰을 살펴 저절로 백업
   $ctx = $L.EndGetContext($a); $seen = [DateTime]::Now
   $path = $ctx.Request.Url.AbsolutePath
   try {
     if ($ctx.Request.HttpMethod -eq 'OPTIONS') { Reply $ctx @{}; continue }
     if ($path -eq '/usb') {
-      $r = FindCU $sh; $o = @{ ok = $true; phone = $r.phone; mtp = $r.mtp; found = [bool]$r.cu; target = (Target); targetNew = -not (Test-Path (Target)) }
+      # Ver0.208: 일하는 동안(USB로 받는 중)에는 모바일 폰 폴더를 다시 훑지 않는다. 모바일 폰이 한 번에 한 가지씩만 대답해서 도우미가 몇 분씩 멈췄다(6번이 기다리기만 함)
+      $r = PollR; if (-not $r.cu -and $r.has -and $script:lastFound -and $job -and $job.State -eq 'Running') { $r.cu = $true; $r.mtp = $true }   # Ver0.209: 모바일 폰 살피기는 따로 도는 일꾼이 한다(도우미는 멈추지 않음)
+      $o = @{ ok = $true; phone = $r.phone; mtp = $r.mtp; found = [bool]$r.cu; target = (Target); targetNew = -not (Test-Path (Target)) }
       # Ver0.122: 모바일 폰 앱이 적어 둔 _기기번호.txt 를 읽어 어느 기계인지 알려 준다 (같은 기종이라도 기계마다 번호가 다름)
-      if ($r.cu) { $dv = DevOf $r; $o.dev = $dv[0]; $o.devModel = $dv[1] }
+      if ($r.cu) { $dv = PollDv; $o.dev = $dv[0]; $o.devModel = $dv[1] }
+      if (([DateTime]::Now - $pollHungAt).TotalSeconds -lt 60) { $o.usbHang = '모바일 폰이 USB로 대답하지 않아(멈춤) 다시 이어서 살피는 중입니다. 오래 가면 USB 선을 뽑았다 꽂아 주세요' }
       # Ver0.128: 복사하다 USB가 뽑혀 멈춰 버린 일(3분 넘게 소식 없음)은 끝내서, 다시 꽂으면 새로 이어서 시작하게 한다
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 600) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.200'; $o.label = $labNow; $o.pendLabel = $pendLabel
-      if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.242'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.cur = $st.cur; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
       Add-Type -AssemblyName System.Windows.Forms
@@ -1056,7 +1165,7 @@ while ($L.IsListening) {
       if (-not ($job -and $job.State -eq 'Running')) {
         $T = Target; New-Item -ItemType Directory -Force -Path $T | Out-Null; [IO.File]::WriteAllText($tf, $T, [Text.Encoding]::UTF8)
         Remove-Item (Join-Path $T '.stop') -Force; Remove-Item $sf -Force
-        $job = Start-Job -ScriptBlock $copy -ArgumentList $T, $sf, $finder.ToString()
+        $job = Start-Job -ScriptBlock $copy -ArgumentList $T, $sf, $finder.ToString(); $jobCopy = $true
         $autoN = [math]::Max(1, $autoN); $autoAt = [DateTime]::Now; $pfHide = $false; $cdAt = $null   # Ver0.166: 창에서 시작한 것도 이번 연결의 백업으로 센다(끝난 뒤 도우미가 또 하지 않게)
         $m1 = [regex]::Match($ctx.Request.Url.Query, 'label=([^&]*)'); if ($m1.Success) { $l1 = CleanLabel ([Uri]::UnescapeDataString($m1.Groups[1].Value.Replace('+', ' '))); if ($l1) { $pendLabel = $l1 } }   # Ver0.168: [지금 바로 시작 (수동)]에서 적은 이름
       }
@@ -1090,7 +1199,7 @@ while ($L.IsListening) {
         $sr = New-Object IO.StreamReader($ctx.Request.InputStream, [Text.Encoding]::UTF8); $body = $sr.ReadToEnd(); $sr.Close()
         $T = Target; Remove-Item (Join-Path $T '.stop') -Force
         try { [IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'ContactUnlinkPC\보내기이어하기.json'), $body, (New-Object Text.UTF8Encoding($false))) } catch { }   # Ver0.193: PC가 꺼지거나 끊겨도 이어서 보내려고 적어 둔다
-        $job = Start-Job -ScriptBlock $send -ArgumentList $T, $sf, $finder.ToString(), $body
+        $job = Start-Job -ScriptBlock $send -ArgumentList $T, $sf, $finder.ToString(), $body; $jobCopy = $false
         $autoN = 6   # Ver0.166: 되살리기(PC → 모바일 폰) 중인 연결에서는 저절로 받지 않는다
         Reply $ctx @{ ok = $true }
       } else { Reply $ctx @{ ok = $false; err = '다른 일(백업)을 하는 중입니다. 끝나면 다시 눌러 주세요' } }
@@ -1119,7 +1228,9 @@ while ($L.IsListening) {
         Reply $ctx @{ ok = $true; n = $nm }
       } elseif ($path -eq '/vqlist') {
         $l = @(Get-ChildItem -LiteralPath $vq -File | Where-Object { $_.Name -notlike '*.받는중' } | Sort-Object LastWriteTime | ForEach-Object { @{ n = $_.Name; size = $_.Length } })
-        Reply $ctx @{ ok = $true; dir = $vq; files = $l; busy = [bool]($job -and $job.State -eq 'Running') }
+        # Ver0.210 (점검: 보낸것 으로 옮긴 5개가 PC 목록에 남은 것으로 보임): 보낸것·끝낸것·못한것·뺀것 에 있는 이름도 함께 알려 준다
+        $sub0 = @{}; foreach ($k0 in @('보낸것', '끝낸것', '못한것', '뺀것')) { $p0 = Join-Path $vq $k0; $sub0[$k0] = @(if (Test-Path $p0) { Get-ChildItem -LiteralPath $p0 -File | ForEach-Object { @{ n = $_.Name; size = $_.Length; t = [DateTimeOffset]::new($_.LastWriteTime).ToUnixTimeMilliseconds() } } }) }
+        Reply $ctx @{ ok = $true; dir = $vq; files = $l; busy = [bool]($job -and $job.State -eq 'Running'); sent = $sub0['보낸것']; fin = $sub0['끝낸것']; bad = $sub0['못한것']; gone = $sub0['뺀것'] }
       } elseif ($path -eq '/vqget') {
         $vp = Join-Path $vq $nm; $bb = [IO.File]::ReadAllBytes($vp)
         $ctx.Response.Headers.Add('Access-Control-Allow-Origin', '*'); $ctx.Response.Headers.Add('Access-Control-Allow-Private-Network', 'true'); $ctx.Response.ContentType = 'application/octet-stream'; $ctx.Response.OutputStream.Write($bb, 0, $bb.Length); $ctx.Response.Close()
@@ -1129,10 +1240,13 @@ while ($L.IsListening) {
       } elseif ($path -eq '/vqdel') {   # 보관함에서 빼기 (지우지 않고 뺀것 으로 옮김)
         $sd = Join-Path $vq '뺀것'; New-Item -ItemType Directory -Force -Path $sd | Out-Null; try { Move-Item -LiteralPath (Join-Path $vq $nm) -Destination (Join-Path $sd $nm) -Force } catch { }; Reply $ctx @{ ok = $true }
       } elseif ($path -eq '/vqusb') {
-        if ($job -and $job.State -eq 'Running') { Reply $ctx @{ ok = $false; err = '다른 일(USB 백업·보내기)을 하는 중입니다. 끝나면 저절로 보냅니다' } }
-        else { Remove-Item $sf -Force -ErrorAction SilentlyContinue; $job = Start-Job -ScriptBlock $sendVcfAll -ArgumentList $sf, $finder.ToString(), $vq, $(if ($ctx.Request.Url.Query -match 'm=check') { 'check' } else { 'auto' }); $autoN = [math]::Max(6, $autoN); Reply $ctx @{ ok = $true } }
+        if ($job -and $job.State -eq 'Running' -and $jobCopy) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null; $jobCopy = $false; $backAfter = $true }   # Ver0.208 명령 먼저: 빠른 백업은 미루고 6번부터
+        if ($job -and $job.State -eq 'Running' -and $job.Name -eq 'cuvq') { Reply $ctx @{ ok = $true; already = $true } }   # 도우미가 이미 저절로 보내는 중
+        elseif ($job -and $job.State -eq 'Running') { Reply $ctx @{ ok = $false; err = '5번 되살리기를 보내는 중입니다. 끝나면 저절로 보냅니다' } }
+        else { Remove-Item $sf -Force -ErrorAction SilentlyContinue; $vqAt = [DateTime]::Now; $backAfter = $true; $job = Start-Job -Name 'cuvq' -ScriptBlock $sendVcfAll -ArgumentList $sf, $finder.ToString(), $vq, $(if ($ctx.Request.Url.Query -match 'm=check') { 'check' } else { 'auto' }); $autoN = [math]::Max(6, $autoN); Reply $ctx @{ ok = $true } }
       } else { Reply $ctx @{ ok = $false } }
     } elseif ($path -eq '/vcfusb') {   # Ver0.186
+      if ($job -and $job.State -eq 'Running' -and $jobCopy) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null; $jobCopy = $false; $backAfter = $true }   # Ver0.208 명령 먼저
       if ($job -and $job.State -eq 'Running') { Reply $ctx @{ ok = $false; err = '다른 일(USB 백업)을 하는 중입니다. 끝나면 다시 놓아 주세요' } }
       else {
         $m1 = [regex]::Match($ctx.Request.Url.Query, 'n=([^&]*)'); $nm = $(if ($m1.Success) { [Uri]::UnescapeDataString($m1.Groups[1].Value.Replace('+', ' ')) } else { 'PC에서보낸연락처.vcf' })
@@ -1140,7 +1254,7 @@ while ($L.IsListening) {
         $vd = Join-Path $D 'vcfusb'; Remove-Item $vd -Recurse -Force; New-Item -ItemType Directory -Force -Path $vd | Out-Null; $vp = Join-Path $vd $nm
         $fs = [IO.File]::Create($vp); $ctx.Request.InputStream.CopyTo($fs); $fs.Close()
         Remove-Item $sf -Force
-        $job = Start-Job -ScriptBlock $sendVcf -ArgumentList $sf, $finder.ToString(), $vp, $nm
+        $job = Start-Job -ScriptBlock $sendVcf -ArgumentList $sf, $finder.ToString(), $vp, $nm; $jobCopy = $false
         $autoN = [math]::Max(6, $autoN)   # 이 연결에서는 저절로 백업 받기를 하지 않는다(보내기와 겹치지 않게)
         Reply $ctx @{ ok = $true }
       }
@@ -1199,7 +1313,7 @@ while ($L.IsListening) {
       $ph0 = ''; try { $ph0 = (Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json).phase } catch { }
       if ($job -and $job.State -eq 'Running' -and $ph0 -ne 'send') { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null; $autoN = 6; try { [IO.File]::WriteAllText($sf, (@{ busy = $false; last = @{ ok = $false; resume = $true; stopped = $true; msg = '5번 되살리기를 먼저 하려고 자동 백업을 멈췄습니다. 받은 것은 PC에 남았고, 다음에 이어서 합니다' } } | ConvertTo-Json -Compress -Depth 4), [Text.Encoding]::UTF8) } catch { } }
       Reply $ctx @{ ok = $true }
-    } elseif ($path -eq '/ping') { Reply $ctx @{ ok = $true; ver = '0.200'; pid = $PID }   # Ver0.200: 실행기가 새 판 도우미가 살아 있는지 묻는다
+    } elseif ($path -eq '/ping') { Reply $ctx @{ ok = $true; ver = '0.242'; pid = $PID }   # Ver0.200: 실행기가 새 판 도우미가 살아 있는지 묻는다
     } elseif ($path -eq '/restart') {
       # Ver0.166: [업데이트] 뒤 PC 도우미도 새 판으로 다시 켠다 (받는 중이면 하지 않음)
       if (($job -and $job.State -eq 'Running') -or ($wjob -and $wjob.State -eq 'Running')) { Reply $ctx @{ ok = $false; busy = $true } } else { Reply $ctx @{ ok = $true }; Start-Sleep -Milliseconds 300; SelfRestart }
@@ -1216,7 +1330,22 @@ while ($L.IsListening) {
       # Ver0.166: PC판 창이 기억한 대표님 모바일 폰 기기 번호를 도우미에게도 알려 준다 (다른 기계면 저절로 받지 않게)
       $q = $ctx.Request.Url.Query; $m0 = [regex]::Match($q, 'd=([^&]*)'); if ($m0.Success) { $ds = @([Uri]::UnescapeDataString($m0.Groups[1].Value).Split(',') | Where-Object { $_ -match '^[0-9A-Za-z]{4,40}$' }); $all = @(@(MyDevs) + $ds | Select-Object -Unique); if ($all.Count) { [IO.File]::WriteAllLines($devsF, [string[]]$all, (New-Object Text.UTF8Encoding($false))) } }
       Reply $ctx @{ ok = $true }
+    } elseif ($path -eq '/mkshort') {   # Ver0.218 (대표님: PC판 오른쪽 위 바탕화면 바로가기 단추): 고른 곳에 바로가기를 만들고 새 아이콘으로 바꾼다
+      $q = $ctx.Request.Url.Query; $batS = Join-Path $D '묶인연락처풀기_PC.bat'; $icS = Join-Path $D 'contact-unlink-pc-180.ico'; if (-not (Test-Path $icS)) { $icS = Join-Path $D 'contact-unlink-pc.ico' }
+      $pl = @{ desk = (Join-Path ([Environment]::GetFolderPath('Desktop')) '묶인 연락처 풀기 PC.lnk'); start = (Join-Path ([Environment]::GetFolderPath('Programs')) '묶인 연락처 풀기 PC.lnk'); boot = (Join-Path ([Environment]::GetFolderPath('Startup')) '묶인 연락처 풀기 PC (자동 백업).lnk') }
+      if ($q -match 'check=1') { Reply $ctx @{ ok = $true; desk = (Test-Path $pl.desk); start = (Test-Path $pl.start); boot = (Test-Path $pl.boot) } }
+      else {
+        $wsS = New-Object -ComObject WScript.Shell; $done = @(); $note = @()
+        foreach ($k in @('desk', 'start', 'boot')) { if ($q -notmatch "$k=1") { continue }
+          try { $lS = $wsS.CreateShortcut($pl[$k]); $lS.TargetPath = $batS; $lS.WorkingDirectory = $D; $lS.WindowStyle = 7; if ($k -eq 'boot') { $lS.Arguments = '/bg' }; if (Test-Path $icS) { $lS.IconLocation = $icS }; $lS.Description = '묶인 연락처 풀기 PC판'; $lS.Save(); $done += $k } catch { $note += "$k 실패: $_" } }
+        $pinBar = $false; $pinStart = $false
+        foreach ($pv in @(@('bar', 'taskbarpin'), @('startpin', 'startpin'))) { if ($q -notmatch "$($pv[0])=1") { continue }
+          try { $src = $(if (Test-Path $pl.start) { $pl.start } else { $pl.desk }); $sh = New-Object -ComObject Shell.Application; $it = $sh.Namespace((Split-Path $src)).ParseName((Split-Path $src -Leaf)); $vb = @($it.Verbs() | Where-Object { ($_.Name -replace '&', '') -match '작업 표시줄에 고정|Pin to tas|시작 화면에 고정|Pin to Start' -and (($pv[1] -eq 'taskbarpin' -and ($_.Name -replace '&', '') -match '작업 표시줄|tas') -or ($pv[1] -eq 'startpin' -and ($_.Name -replace '&', '') -match '시작|Start')) }); if ($vb.Count) { $vb[0].DoIt(); if ($pv[1] -eq 'taskbarpin') { $pinBar = $true } else { $pinStart = $true } } } catch { } }
+        try { Start-Process -FilePath 'ie4uinit.exe' -ArgumentList '-show' -WindowStyle Hidden } catch { }
+        HLog ('[바로가기] 만듦: ' + ($done -join ',') + ' 작업표시줄=' + $pinBar + ' 시작화면=' + $pinStart)
+        Reply $ctx @{ ok = $true; done = $done; bar = $pinBar; startPin = $pinStart; note = ($note -join '; ') } }
     } elseif ($path -eq '/stop') { if ($ctx.Request.Url.Query -notmatch 'upd=1') { $script:userStop = $true; $script:wPause = $true }; New-Item -ItemType File -Force -Path (Join-Path (Target) '.stop') | Out-Null; Reply $ctx @{ ok = $true }
     } else { Reply $ctx @{ ok = $false } }
   } catch { try { Reply $ctx @{ ok = $false; err = "$_" } } catch { } }
 }
+HLog "[끝] 도우미 문(8766)이 닫혀 끝남 (IsListening=$($L.IsListening))"
