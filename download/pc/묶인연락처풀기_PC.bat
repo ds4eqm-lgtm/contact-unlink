@@ -96,7 +96,7 @@ try {
     HLog "[까닭] 앞 도우미(pid $($al[0]))가 끝 기록 없이 꺼졌습니다. 마지막으로 살아 있던 때 $alT. 짐작: $why" }
 } catch { }
 $lsOk = $false; for ($lk = 0; $lk -lt 15 -and -not $lsOk; $lk++) { try { $L.Start(); $lsOk = $true } catch { try { $pg = Invoke-RestMethod -Uri 'http://localhost:8766/ping' -TimeoutSec 2; if ($pg.ok) { exit } } catch { }; Start-Sleep -Seconds 1; $L = New-Object Net.HttpListener; $L.Prefixes.Add('http://localhost:8766/') } }; if (-not $lsOk) { HLog '[끝] 8766 문을 15초 동안 열지 못해 켜지 못함'; exit }
-HLog "[켜짐] 도우미 Ver0.264 pid $PID"; HAlive
+HLog "[켜짐] 도우미 Ver0.265 pid $PID"; HAlive
 trap { HLog ('[오류] ' + "$_".Substring(0, [math]::Min(300, "$_".Length)) + ' (줄 ' + $_.InvocationInfo.ScriptLineNumber + ')'); continue }   # Ver0.210: 예상 못 한 오류가 나도 도우미가 끝나지 않고 기록만 남기고 계속
 # Ver0.210: 도우미 지킴이. 어떤 까닭으로 꺼져도 5분 안에 저절로 다시 켠다 (창 없이 wscript로 /ping만 묻고, 대답이 없을 때만 켬)
 try {
@@ -1152,7 +1152,7 @@ while ($L.IsListening) {
       # Ver0.166: 예전에는 3분 동안 소식이 없으면(모바일 폰이 큰 폴더 목록을 늦게 줄 때도) 끊김으로 보고 끝내 버려 "연결이 끊겼습니다"가 자꾸 떴다.
       #  이제는 모바일 폰이 정말 안 보일 때(1분)만, 또는 30분 넘게 아무 소식이 없을 때만 끝낸다
       if ($job -and $job.State -eq 'Running' -and (Test-Path $sf)) { $stale = ([DateTime]::Now - (Get-Item $sf).LastWriteTime).TotalSeconds; if ((-not $r.phone -and $stale -gt 60) -or $stale -gt 600) { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null } }
-      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.264'; $o.label = $labNow; $o.pendLabel = $pendLabel
+      $o.autoRun = [bool]$script:autoN; $o.userStop = [bool]$script:userStop; $o.wPause = [bool]$script:wPause; $o.autoOff = (Test-Path $aoff); $o.ver = '0.265'; $o.label = $labNow; $o.pendLabel = $pendLabel
       if (Test-Path $sf) { $st = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $o.busy = [bool]$st.busy -and $job -and $job.State -eq 'Running'; $o.phase = $st.phase; $o.done = $st.done; $o.total = $st.total; $o.msg = $st.msg; $o.cur = $st.cur; $o.resumed = $st.resumed; $o.fast = [bool]$st.fast; $o.yield = [bool]$st.yield; if ($st.last) { $o.last = $st.last }; if ($st.vcfLast) { $o.vcfLast = $st.vcfLast }; if ($st.sendLast) { $o.sendLast = $st.sendLast } }
       Reply $ctx $o
     } elseif ($path -eq '/pick') {
@@ -1313,7 +1313,7 @@ while ($L.IsListening) {
       $ph0 = ''; try { $ph0 = (Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json).phase } catch { }
       if ($job -and $job.State -eq 'Running' -and $ph0 -ne 'send') { try { Stop-Job $job; Remove-Job $job -Force } catch { }; $job = $null; $autoN = 6; try { [IO.File]::WriteAllText($sf, (@{ busy = $false; last = @{ ok = $false; resume = $true; stopped = $true; msg = '5번 되살리기를 먼저 하려고 자동 백업을 멈췄습니다. 받은 것은 PC에 남았고, 다음에 이어서 합니다' } } | ConvertTo-Json -Compress -Depth 4), [Text.Encoding]::UTF8) } catch { } }
       Reply $ctx @{ ok = $true }
-    } elseif ($path -eq '/ping') { Reply $ctx @{ ok = $true; ver = '0.264'; pid = $PID }   # Ver0.200: 실행기가 새 판 도우미가 살아 있는지 묻는다
+    } elseif ($path -eq '/ping') { Reply $ctx @{ ok = $true; ver = '0.265'; pid = $PID }   # Ver0.200: 실행기가 새 판 도우미가 살아 있는지 묻는다
     } elseif ($path -eq '/restart') {
       # Ver0.166: [업데이트] 뒤 PC 도우미도 새 판으로 다시 켠다 (받는 중이면 하지 않음)
       if (($job -and $job.State -eq 'Running') -or ($wjob -and $wjob.State -eq 'Running')) { Reply $ctx @{ ok = $false; busy = $true } } else { Reply $ctx @{ ok = $true }; Start-Sleep -Milliseconds 300; SelfRestart }
