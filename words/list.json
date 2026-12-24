@@ -234,6 +234,12 @@
     "d5520530b9ca3b2d8beda4c4c8a866c40ddaec585caa8e498e32db34df4c993e"
    ],
    "notePath": "hotel_terms_v2_4.vcf"
+  },
+  {
+   "path": "words/rpi_vs_comfilepi_19.vcf",
+   "name": "상식용어어원_라즈베리파이vs컴파일파이_19장.vcf",
+   "sha": "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
+   "at": "2026-12-24T22:15:45Z"
   }
  ]
 }
