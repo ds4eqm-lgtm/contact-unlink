@@ -126,6 +126,30 @@
    "name": "상식용어어원_마케팅용어_iOS_vs_안드로이드_14장.vcf",
    "sha": "01d9d35bc44487c1e9206baad70e41e2261a50aa9809bec57f9f2ba5e7e8db3d",
    "at": "2026-12-24"
+  },
+  {
+   "path": "hotel_terms_1.vcf",
+   "name": "상식용어어원_호텔용어_1묶음_01-45_45장.vcf",
+   "sha": "c8e1331ab0a64dea45034ebad31470a843a28371e430bbcc7a746099e0462858",
+   "at": "2026-12-24"
+  },
+  {
+   "path": "hotel_terms_2.vcf",
+   "name": "상식용어어원_호텔용어_2묶음_46-90_45장.vcf",
+   "sha": "24a342fec834848d11d8d1f39446609356e7580c4ea005f2aa4c255da41432c7",
+   "at": "2026-12-24"
+  },
+  {
+   "path": "hotel_terms_3.vcf",
+   "name": "상식용어어원_호텔용어_3묶음_91-135_45장.vcf",
+   "sha": "b477ccfb608d7fe6379b17de03c6a397b7afe1c4a7569458e75d46974a4701f6",
+   "at": "2026-12-24"
+  },
+  {
+   "path": "hotel_terms_4.vcf",
+   "name": "상식용어어원_호텔용어_4묶음_136-181_46장.vcf",
+   "sha": "d5520530b9ca3b2d8beda4c4c8a866c40ddaec585caa8e498e32db34df4c993e",
+   "at": "2026-12-24"
   }
  ]
 }
