@@ -236,10 +236,25 @@
    "notePath": "hotel_terms_v2_4.vcf"
   },
   {
-   "path": "words/rpi_vs_comfilepi_19.vcf",
+   "path": "rpi_vs_comfilepi_19.vcf",
    "name": "상식용어어원_라즈베리파이vs컴파일파이_19장.vcf",
    "sha": "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
    "at": "2026-12-24T22:15:45Z"
+  },
+  {
+   "type": "renameAfter",
+   "at": "2026-12-25",
+   "why": "호텔 용어·라즈베리 파이 vs 컴파일 파이 이름 번호 앞에 제목 (200장)",
+   "name": "호텔·라즈베리 파이 용어 이름에 제목",
+   "path": "rename/hotel_rpi_titles.json",
+   "sha": "04965114deeed2f2d1736a4ab85e922bfd382a808c69bce10f992f21a528ad77",
+   "after": [
+    "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
+    "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
+    "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
+    "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
+    "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6"
+   ]
   }
  ]
 }
