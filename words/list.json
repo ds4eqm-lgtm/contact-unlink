@@ -255,6 +255,12 @@
     "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
     "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6"
    ]
+  },
+  {
+   "path": "helicobacter15_im8.vcf",
+   "name": "상식용어_생활건강의료_헬리코박터15_장피화생8_23장.vcf",
+   "sha": "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7",
+   "at": "2026-12-25T07:42:14Z"
   }
  ]
 }
