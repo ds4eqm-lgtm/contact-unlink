@@ -332,7 +332,7 @@
    "why": "대표님 최종: 번호 먼저, 제목은 번호 뒤 (호텔 용어 001~181 세 자리)",
    "name": "단어 연락처 이름 번호 뒤에 제목",
    "path": "rename/number_title_final.json",
-   "sha": "817dc76284c4b1ad7ed3db9a91eebe0a7d6180a8081dfa26f9b2e1f438dd289a",
+   "sha": "11cd812d99d6daf497160736ea76865b9cc893cb5fd3d23171ce3ae351dc169e",
    "after": [
     "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
     "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
