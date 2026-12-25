@@ -1,346 +1,352 @@
 {
- "files": [
-  {
-   "path": "ai_vs_human_5.vcf",
-   "name": "상식용어어원_AI와사람이다른점_5장.vcf",
-   "sha": "1cd733ec8e46571073f7b9a6ad0c6a608657f232b1946efa437abe8dc1d1beb7",
-   "at": "2026-12-09"
-  },
-  {
-   "path": "contact_unlink_rules_7.vcf",
-   "name": "상식용어어원_묶인연락처예외_7장.vcf",
-   "sha": "1947f926b388bf418839aafc90fcce937d796526d26159690050a0509d13a4cb",
-   "at": "2026-12-09"
-  },
-  {
-   "path": "junshade_motor_15.vcf",
-   "name": "상식용어어원_준쉐이드모터_15장.vcf",
-   "sha": "34fe2fc714505d83a349a1bd26b333dde21e384bdb97d914c2ac8f60ab7080d1",
-   "at": "2026-12-09"
-  },
-  {
-   "path": "pinch_zoom_4.vcf",
-   "name": "상식용어어원_핀치줌핀치아웃_4장.vcf",
-   "sha": "3e1d944b7d5f731268c419921c50076b35625c65b6e69d4a57d3a846610a4d2d",
-   "at": "2026-12-09"
-  },
-  {
-   "path": "arch_zinc3_awning4.vcf",
-   "name": "상식용어건축_징크3_어닝4.vcf",
-   "sha": "12cca7fe9f5e2f88c9cdf4fb456906858528c87e618f3e8c32caa0e3ecb60408",
-   "at": "2026-12-17"
-  },
-  {
-   "path": "mission12_cs9.vcf",
-   "name": "상식용어_영화미션12_CS커스터머서비스9_21장.vcf",
-   "sha": "1c134a50a41defad2fbdb8b050e107539dd63fd785f5154a6b3829cd03863f4d",
-   "at": "2026-12-18"
-  },
-  {
-   "type": "rename",
-   "at": "2026-12-19",
-   "why": "옛 상식 용어 영화 미션 01~03과 이름 겹침",
-   "items": [
+  "files": [
     {
-     "name": "상식 용어 영화 미션 01",
-     "noteStart": "영화 미션1 (한눈에 보기)",
-     "to": "상식 용어 영화 미션 롤랑 조페 01"
+      "path": "ai_vs_human_5.vcf",
+      "name": "상식용어어원_AI와사람이다른점_5장.vcf",
+      "sha": "1cd733ec8e46571073f7b9a6ad0c6a608657f232b1946efa437abe8dc1d1beb7",
+      "at": "2026-12-09"
     },
     {
-     "name": "상식 용어 영화 미션 02",
-     "noteStart": "영화 미션2 (줄거리 앞부분)",
-     "to": "상식 용어 영화 미션 롤랑 조페 02"
+      "path": "contact_unlink_rules_7.vcf",
+      "name": "상식용어어원_묶인연락처예외_7장.vcf",
+      "sha": "1947f926b388bf418839aafc90fcce937d796526d26159690050a0509d13a4cb",
+      "at": "2026-12-09"
     },
     {
-     "name": "상식 용어 영화 미션 03",
-     "noteStart": "영화 미션3 (줄거리 뒷부분)",
-     "to": "상식 용어 영화 미션 롤랑 조페 03"
+      "path": "junshade_motor_15.vcf",
+      "name": "상식용어어원_준쉐이드모터_15장.vcf",
+      "sha": "34fe2fc714505d83a349a1bd26b333dde21e384bdb97d914c2ac8f60ab7080d1",
+      "at": "2026-12-09"
     },
     {
-     "name": "상식 용어 영화 미션 04",
-     "noteStart": "영화 미션4 (어원: mission)",
-     "to": "상식 용어 영화 미션 롤랑 조페 04"
+      "path": "pinch_zoom_4.vcf",
+      "name": "상식용어어원_핀치줌핀치아웃_4장.vcf",
+      "sha": "3e1d944b7d5f731268c419921c50076b35625c65b6e69d4a57d3a846610a4d2d",
+      "at": "2026-12-09"
     },
     {
-     "name": "상식 용어 영화 미션 05",
-     "noteStart": "영화 미션5 (유래: 예수회와 '미션'이라는 말)",
-     "to": "상식 용어 영화 미션 롤랑 조페 05"
+      "path": "arch_zinc3_awning4.vcf",
+      "name": "상식용어건축_징크3_어닝4.vcf",
+      "sha": "12cca7fe9f5e2f88c9cdf4fb456906858528c87e618f3e8c32caa0e3ecb60408",
+      "at": "2026-12-17"
     },
     {
-     "name": "상식 용어 영화 미션 06",
-     "noteStart": "영화 미션6 (실제 역사: 과라니족과 선교 마을)",
-     "to": "상식 용어 영화 미션 롤랑 조페 06"
+      "path": "mission12_cs9.vcf",
+      "name": "상식용어_영화미션12_CS커스터머서비스9_21장.vcf",
+      "sha": "1c134a50a41defad2fbdb8b050e107539dd63fd785f5154a6b3829cd03863f4d",
+      "at": "2026-12-18"
     },
     {
-     "name": "상식 용어 영화 미션 07",
-     "noteStart": "영화 미션7 (촬영지: 이과수 폭포)",
-     "to": "상식 용어 영화 미션 롤랑 조페 07"
+      "type": "rename",
+      "at": "2026-12-19",
+      "why": "옛 상식 용어 영화 미션 01~03과 이름 겹침",
+      "items": [
+        {
+          "name": "상식 용어 영화 미션 01",
+          "noteStart": "영화 미션1 (한눈에 보기)",
+          "to": "상식 용어 영화 미션 롤랑 조페 01"
+        },
+        {
+          "name": "상식 용어 영화 미션 02",
+          "noteStart": "영화 미션2 (줄거리 앞부분)",
+          "to": "상식 용어 영화 미션 롤랑 조페 02"
+        },
+        {
+          "name": "상식 용어 영화 미션 03",
+          "noteStart": "영화 미션3 (줄거리 뒷부분)",
+          "to": "상식 용어 영화 미션 롤랑 조페 03"
+        },
+        {
+          "name": "상식 용어 영화 미션 04",
+          "noteStart": "영화 미션4 (어원: mission)",
+          "to": "상식 용어 영화 미션 롤랑 조페 04"
+        },
+        {
+          "name": "상식 용어 영화 미션 05",
+          "noteStart": "영화 미션5 (유래: 예수회와 '미션'이라는 말)",
+          "to": "상식 용어 영화 미션 롤랑 조페 05"
+        },
+        {
+          "name": "상식 용어 영화 미션 06",
+          "noteStart": "영화 미션6 (실제 역사: 과라니족과 선교 마을)",
+          "to": "상식 용어 영화 미션 롤랑 조페 06"
+        },
+        {
+          "name": "상식 용어 영화 미션 07",
+          "noteStart": "영화 미션7 (촬영지: 이과수 폭포)",
+          "to": "상식 용어 영화 미션 롤랑 조페 07"
+        },
+        {
+          "name": "상식 용어 영화 미션 08",
+          "noteStart": "영화 미션8 (음악: 엔니오 모리코네)",
+          "to": "상식 용어 영화 미션 롤랑 조페 08"
+        },
+        {
+          "name": "상식 용어 영화 미션 09",
+          "noteStart": "영화 미션9 (가브리엘의 오보에)",
+          "to": "상식 용어 영화 미션 롤랑 조페 09"
+        },
+        {
+          "name": "상식 용어 영화 미션 10",
+          "noteStart": "영화 미션10 (현대 쓰임새: 넬라 판타지아)",
+          "to": "상식 용어 영화 미션 롤랑 조페 10"
+        },
+        {
+          "name": "상식 용어 영화 미션 11",
+          "noteStart": "영화 미션11 (현대 쓰임새: 미션이라는 말)",
+          "to": "상식 용어 영화 미션 롤랑 조페 11"
+        },
+        {
+          "name": "상식 용어 영화 미션 12",
+          "noteStart": "영화 미션12 (볼거리와 생각할 거리)",
+          "to": "상식 용어 영화 미션 롤랑 조페 12"
+        }
+      ]
     },
     {
-     "name": "상식 용어 영화 미션 08",
-     "noteStart": "영화 미션8 (음악: 엔니오 모리코네)",
-     "to": "상식 용어 영화 미션 롤랑 조페 08"
+      "path": "roll_cleaner_3.vcf",
+      "name": "상식용어_생활건강_롤클리너돌돌이_3장.vcf",
+      "sha": "e4884eb8eacee4b1c6d5305fc009c7417fb52bde5d82f5adf4f2e2a755466622",
+      "at": "2026-12-20"
     },
     {
-     "name": "상식 용어 영화 미션 09",
-     "noteStart": "영화 미션9 (가브리엘의 오보에)",
-     "to": "상식 용어 영화 미션 롤랑 조페 09"
+      "path": "wifi_switch_4.vcf",
+      "name": "상식용어_와이파이스위치등록방법_4장.vcf",
+      "sha": "767a7c2df93b3899be99fd749f562e5cd8ce4e4f044635af7678c19e4f222d82",
+      "at": "2026-12-23"
     },
     {
-     "name": "상식 용어 영화 미션 10",
-     "noteStart": "영화 미션10 (현대 쓰임새: 넬라 판타지아)",
-     "to": "상식 용어 영화 미션 롤랑 조페 10"
+      "path": "function_button_46.vcf",
+      "name": "상식용어_마케팅용어_펑션버튼_46장.vcf",
+      "sha": "783bc403a5e06e07d6575364f36ef4ba99ca021447e8da5a85ea6563fac1a385",
+      "at": "2026-12-24"
     },
     {
-     "name": "상식 용어 영화 미션 11",
-     "noteStart": "영화 미션11 (현대 쓰임새: 미션이라는 말)",
-     "to": "상식 용어 영화 미션 롤랑 조페 11"
+      "path": "ios_vs_android_14.vcf",
+      "name": "상식용어어원_마케팅용어_iOS_vs_안드로이드_14장.vcf",
+      "sha": "01d9d35bc44487c1e9206baad70e41e2261a50aa9809bec57f9f2ba5e7e8db3d",
+      "at": "2026-12-24"
     },
     {
-     "name": "상식 용어 영화 미션 12",
-     "noteStart": "영화 미션12 (볼거리와 생각할 거리)",
-     "to": "상식 용어 영화 미션 롤랑 조페 12"
+      "path": "hotel_terms_1.vcf",
+      "name": "상식용어어원_호텔용어_1묶음_01-45_45장.vcf",
+      "sha": "c8e1331ab0a64dea45034ebad31470a843a28371e430bbcc7a746099e0462858",
+      "at": "2026-12-24"
+    },
+    {
+      "path": "hotel_terms_2.vcf",
+      "name": "상식용어어원_호텔용어_2묶음_46-90_45장.vcf",
+      "sha": "24a342fec834848d11d8d1f39446609356e7580c4ea005f2aa4c255da41432c7",
+      "at": "2026-12-24"
+    },
+    {
+      "path": "hotel_terms_3.vcf",
+      "name": "상식용어어원_호텔용어_3묶음_91-135_45장.vcf",
+      "sha": "b477ccfb608d7fe6379b17de03c6a397b7afe1c4a7569458e75d46974a4701f6",
+      "at": "2026-12-24"
+    },
+    {
+      "path": "hotel_terms_4.vcf",
+      "name": "상식용어어원_호텔용어_4묶음_136-181_46장.vcf",
+      "sha": "d5520530b9ca3b2d8beda4c4c8a866c40ddaec585caa8e498e32db34df4c993e",
+      "at": "2026-12-24"
+    },
+    {
+      "type": "noteUpdate",
+      "at": "2026-12-24",
+      "why": "호텔 용어 유래 더함",
+      "name": "상식용어어원_호텔용어_1묶음_01-45_45장_유래더함.vcf",
+      "sha": "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
+      "nameRe": "^상식 용어 어원 호텔 용어 \\d+$",
+      "old": [
+        "hotel_terms_1.vcf",
+        "hold/hotel_terms_2.vcf",
+        "hold/hotel_terms_3.vcf",
+        "hold/hotel_terms_4.vcf"
+      ],
+      "replaces": [
+        "c8e1331ab0a64dea45034ebad31470a843a28371e430bbcc7a746099e0462858",
+        "24a342fec834848d11d8d1f39446609356e7580c4ea005f2aa4c255da41432c7",
+        "b477ccfb608d7fe6379b17de03c6a397b7afe1c4a7569458e75d46974a4701f6",
+        "d5520530b9ca3b2d8beda4c4c8a866c40ddaec585caa8e498e32db34df4c993e"
+      ],
+      "notePath": "hotel_terms_v2_1.vcf"
+    },
+    {
+      "type": "noteUpdate",
+      "at": "2026-12-24",
+      "why": "호텔 용어 유래 더함",
+      "name": "상식용어어원_호텔용어_2묶음_46-90_45장_유래더함.vcf",
+      "sha": "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
+      "nameRe": "^상식 용어 어원 호텔 용어 \\d+$",
+      "old": [
+        "hotel_terms_1.vcf",
+        "hold/hotel_terms_2.vcf",
+        "hold/hotel_terms_3.vcf",
+        "hold/hotel_terms_4.vcf"
+      ],
+      "replaces": [
+        "c8e1331ab0a64dea45034ebad31470a843a28371e430bbcc7a746099e0462858",
+        "24a342fec834848d11d8d1f39446609356e7580c4ea005f2aa4c255da41432c7",
+        "b477ccfb608d7fe6379b17de03c6a397b7afe1c4a7569458e75d46974a4701f6",
+        "d5520530b9ca3b2d8beda4c4c8a866c40ddaec585caa8e498e32db34df4c993e"
+      ],
+      "notePath": "hotel_terms_v2_2.vcf"
+    },
+    {
+      "type": "noteUpdate",
+      "at": "2026-12-24",
+      "why": "호텔 용어 유래 더함",
+      "name": "상식용어어원_호텔용어_3묶음_91-135_45장_유래더함.vcf",
+      "sha": "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
+      "nameRe": "^상식 용어 어원 호텔 용어 \\d+$",
+      "old": [
+        "hotel_terms_1.vcf",
+        "hold/hotel_terms_2.vcf",
+        "hold/hotel_terms_3.vcf",
+        "hold/hotel_terms_4.vcf"
+      ],
+      "replaces": [
+        "c8e1331ab0a64dea45034ebad31470a843a28371e430bbcc7a746099e0462858",
+        "24a342fec834848d11d8d1f39446609356e7580c4ea005f2aa4c255da41432c7",
+        "b477ccfb608d7fe6379b17de03c6a397b7afe1c4a7569458e75d46974a4701f6",
+        "d5520530b9ca3b2d8beda4c4c8a866c40ddaec585caa8e498e32db34df4c993e"
+      ],
+      "notePath": "hotel_terms_v2_3.vcf"
+    },
+    {
+      "type": "noteUpdate",
+      "at": "2026-12-24",
+      "why": "호텔 용어 유래 더함",
+      "name": "상식용어어원_호텔용어_4묶음_136-181_46장_유래더함.vcf",
+      "sha": "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
+      "nameRe": "^상식 용어 어원 호텔 용어 \\d+$",
+      "old": [
+        "hotel_terms_1.vcf",
+        "hold/hotel_terms_2.vcf",
+        "hold/hotel_terms_3.vcf",
+        "hold/hotel_terms_4.vcf"
+      ],
+      "replaces": [
+        "c8e1331ab0a64dea45034ebad31470a843a28371e430bbcc7a746099e0462858",
+        "24a342fec834848d11d8d1f39446609356e7580c4ea005f2aa4c255da41432c7",
+        "b477ccfb608d7fe6379b17de03c6a397b7afe1c4a7569458e75d46974a4701f6",
+        "d5520530b9ca3b2d8beda4c4c8a866c40ddaec585caa8e498e32db34df4c993e"
+      ],
+      "notePath": "hotel_terms_v2_4.vcf"
+    },
+    {
+      "path": "rpi_vs_comfilepi_19.vcf",
+      "name": "상식용어어원_라즈베리파이vs컴파일파이_19장.vcf",
+      "sha": "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
+      "at": "2026-12-24T22:15:45Z"
+    },
+    {
+      "type": "renameAfter",
+      "at": "2026-12-25",
+      "why": "호텔 용어·라즈베리 파이 vs 컴파일 파이 이름 번호 앞에 제목 (200장)",
+      "name": "호텔·라즈베리 파이 용어 이름에 제목",
+      "path": "rename/hotel_rpi_titles.json",
+      "sha": "04965114deeed2f2d1736a4ab85e922bfd382a808c69bce10f992f21a528ad77",
+      "after": [
+        "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
+        "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
+        "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
+        "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
+        "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6"
+      ]
+    },
+    {
+      "path": "helicobacter15_im8.vcf",
+      "name": "상식용어_생활건강의료_헬리코박터15_장피화생8_23장.vcf",
+      "sha": "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7",
+      "at": "2026-12-25T07:42:14Z"
+    },
+    {
+      "type": "renameAfter",
+      "at": "2026-12-25",
+      "why": "대표님: 번호 앞 제목 빼기 (호텔 용어·라즈베리 파이·헬리코박터·장피화생 223장, 01 02 03 차례대로)",
+      "name": "단어 연락처 이름에서 제목 빼기",
+      "path": "rename/no_titles_back.json",
+      "sha": "76577a2364bc0adb3adcc40e470f4c6d5d0928d7d9ad2f932183dcce68a07dff",
+      "after": [
+        "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
+        "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
+        "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
+        "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
+        "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
+        "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7"
+      ]
+    },
+    {
+      "type": "renameAfter",
+      "at": "2026-12-25T10",
+      "why": "대표님: 번호를 앞에, 제목은 번호 뒤에 (호텔 용어는 001~181 세 자리) 223장",
+      "name": "단어 연락처 이름 번호 먼저 제목 뒤",
+      "path": "rename/number_then_title.json",
+      "sha": "817dc76284c4b1ad7ed3db9a91eebe0a7d6180a8081dfa26f9b2e1f438dd289a",
+      "after": [
+        "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
+        "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
+        "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
+        "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
+        "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
+        "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7"
+      ]
+    },
+    {
+      "type": "renameAfter",
+      "at": "2026-12-25T10b",
+      "why": "대표님 최종: 제목 없이 번호만 (호텔 용어 01~181, 라즈베리 파이 01~19, 헬리코박터 01~15, 장피화생 01~08)",
+      "name": "단어 연락처 이름 제목 없이 번호만",
+      "path": "rename/no_titles_final.json",
+      "sha": "ce9b79b6f202a996ab4c65b7385305511d45126d850c4ad421a23301896362b1",
+      "after": [
+        "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
+        "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
+        "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
+        "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
+        "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
+        "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7"
+      ]
+    },
+    {
+      "type": "renameAfter",
+      "at": "2026-12-25T10c",
+      "why": "대표님 최종: 헬리코박터·장피화생 번호 뒤 제목도 제목 없이 번호만",
+      "name": "헬리코박터·장피화생 이름 번호만",
+      "path": "rename/no_titles_final_hp.json",
+      "sha": "10e2bb54721c147826d75039d6f1f4241bb2eb136e1920fbb6c802f10f200cdb",
+      "after": [
+        "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
+        "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
+        "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
+        "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
+        "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
+        "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7"
+      ]
+    },
+    {
+      "type": "renameAfter",
+      "at": "2026-12-25T10d",
+      "why": "대표님 최종: 번호 먼저, 제목은 번호 뒤 (호텔 용어 001~181 세 자리)",
+      "name": "단어 연락처 이름 번호 뒤에 제목",
+      "path": "rename/number_title_final.json",
+      "sha": "11cd812d99d6daf497160736ea76865b9cc893cb5fd3d23171ce3ae351dc169e",
+      "after": [
+        "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
+        "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
+        "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
+        "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
+        "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
+        "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7"
+      ]
+    },
+    {
+      "path": "genius_4.vcf",
+      "name": "상식용어어원_지니어스_4장.vcf",
+      "sha": "a3ef3b34e1a76c6e92c0edd6333bc1e6101b615dde9f596e38b7ed8ad6f37c8f",
+      "at": "2026-12-25T21:15:25Z"
     }
-   ]
-  },
-  {
-   "path": "roll_cleaner_3.vcf",
-   "name": "상식용어_생활건강_롤클리너돌돌이_3장.vcf",
-   "sha": "e4884eb8eacee4b1c6d5305fc009c7417fb52bde5d82f5adf4f2e2a755466622",
-   "at": "2026-12-20"
-  },
-  {
-   "path": "wifi_switch_4.vcf",
-   "name": "상식용어_와이파이스위치등록방법_4장.vcf",
-   "sha": "767a7c2df93b3899be99fd749f562e5cd8ce4e4f044635af7678c19e4f222d82",
-   "at": "2026-12-23"
-  },
-  {
-   "path": "function_button_46.vcf",
-   "name": "상식용어_마케팅용어_펑션버튼_46장.vcf",
-   "sha": "783bc403a5e06e07d6575364f36ef4ba99ca021447e8da5a85ea6563fac1a385",
-   "at": "2026-12-24"
-  },
-  {
-   "path": "ios_vs_android_14.vcf",
-   "name": "상식용어어원_마케팅용어_iOS_vs_안드로이드_14장.vcf",
-   "sha": "01d9d35bc44487c1e9206baad70e41e2261a50aa9809bec57f9f2ba5e7e8db3d",
-   "at": "2026-12-24"
-  },
-  {
-   "path": "hotel_terms_1.vcf",
-   "name": "상식용어어원_호텔용어_1묶음_01-45_45장.vcf",
-   "sha": "c8e1331ab0a64dea45034ebad31470a843a28371e430bbcc7a746099e0462858",
-   "at": "2026-12-24"
-  },
-  {
-   "path": "hotel_terms_2.vcf",
-   "name": "상식용어어원_호텔용어_2묶음_46-90_45장.vcf",
-   "sha": "24a342fec834848d11d8d1f39446609356e7580c4ea005f2aa4c255da41432c7",
-   "at": "2026-12-24"
-  },
-  {
-   "path": "hotel_terms_3.vcf",
-   "name": "상식용어어원_호텔용어_3묶음_91-135_45장.vcf",
-   "sha": "b477ccfb608d7fe6379b17de03c6a397b7afe1c4a7569458e75d46974a4701f6",
-   "at": "2026-12-24"
-  },
-  {
-   "path": "hotel_terms_4.vcf",
-   "name": "상식용어어원_호텔용어_4묶음_136-181_46장.vcf",
-   "sha": "d5520530b9ca3b2d8beda4c4c8a866c40ddaec585caa8e498e32db34df4c993e",
-   "at": "2026-12-24"
-  },
-  {
-   "type": "noteUpdate",
-   "at": "2026-12-24",
-   "why": "호텔 용어 유래 더함",
-   "name": "상식용어어원_호텔용어_1묶음_01-45_45장_유래더함.vcf",
-   "sha": "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
-   "nameRe": "^상식 용어 어원 호텔 용어 \\d+$",
-   "old": [
-    "hotel_terms_1.vcf",
-    "hold/hotel_terms_2.vcf",
-    "hold/hotel_terms_3.vcf",
-    "hold/hotel_terms_4.vcf"
-   ],
-   "replaces": [
-    "c8e1331ab0a64dea45034ebad31470a843a28371e430bbcc7a746099e0462858",
-    "24a342fec834848d11d8d1f39446609356e7580c4ea005f2aa4c255da41432c7",
-    "b477ccfb608d7fe6379b17de03c6a397b7afe1c4a7569458e75d46974a4701f6",
-    "d5520530b9ca3b2d8beda4c4c8a866c40ddaec585caa8e498e32db34df4c993e"
-   ],
-   "notePath": "hotel_terms_v2_1.vcf"
-  },
-  {
-   "type": "noteUpdate",
-   "at": "2026-12-24",
-   "why": "호텔 용어 유래 더함",
-   "name": "상식용어어원_호텔용어_2묶음_46-90_45장_유래더함.vcf",
-   "sha": "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
-   "nameRe": "^상식 용어 어원 호텔 용어 \\d+$",
-   "old": [
-    "hotel_terms_1.vcf",
-    "hold/hotel_terms_2.vcf",
-    "hold/hotel_terms_3.vcf",
-    "hold/hotel_terms_4.vcf"
-   ],
-   "replaces": [
-    "c8e1331ab0a64dea45034ebad31470a843a28371e430bbcc7a746099e0462858",
-    "24a342fec834848d11d8d1f39446609356e7580c4ea005f2aa4c255da41432c7",
-    "b477ccfb608d7fe6379b17de03c6a397b7afe1c4a7569458e75d46974a4701f6",
-    "d5520530b9ca3b2d8beda4c4c8a866c40ddaec585caa8e498e32db34df4c993e"
-   ],
-   "notePath": "hotel_terms_v2_2.vcf"
-  },
-  {
-   "type": "noteUpdate",
-   "at": "2026-12-24",
-   "why": "호텔 용어 유래 더함",
-   "name": "상식용어어원_호텔용어_3묶음_91-135_45장_유래더함.vcf",
-   "sha": "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
-   "nameRe": "^상식 용어 어원 호텔 용어 \\d+$",
-   "old": [
-    "hotel_terms_1.vcf",
-    "hold/hotel_terms_2.vcf",
-    "hold/hotel_terms_3.vcf",
-    "hold/hotel_terms_4.vcf"
-   ],
-   "replaces": [
-    "c8e1331ab0a64dea45034ebad31470a843a28371e430bbcc7a746099e0462858",
-    "24a342fec834848d11d8d1f39446609356e7580c4ea005f2aa4c255da41432c7",
-    "b477ccfb608d7fe6379b17de03c6a397b7afe1c4a7569458e75d46974a4701f6",
-    "d5520530b9ca3b2d8beda4c4c8a866c40ddaec585caa8e498e32db34df4c993e"
-   ],
-   "notePath": "hotel_terms_v2_3.vcf"
-  },
-  {
-   "type": "noteUpdate",
-   "at": "2026-12-24",
-   "why": "호텔 용어 유래 더함",
-   "name": "상식용어어원_호텔용어_4묶음_136-181_46장_유래더함.vcf",
-   "sha": "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
-   "nameRe": "^상식 용어 어원 호텔 용어 \\d+$",
-   "old": [
-    "hotel_terms_1.vcf",
-    "hold/hotel_terms_2.vcf",
-    "hold/hotel_terms_3.vcf",
-    "hold/hotel_terms_4.vcf"
-   ],
-   "replaces": [
-    "c8e1331ab0a64dea45034ebad31470a843a28371e430bbcc7a746099e0462858",
-    "24a342fec834848d11d8d1f39446609356e7580c4ea005f2aa4c255da41432c7",
-    "b477ccfb608d7fe6379b17de03c6a397b7afe1c4a7569458e75d46974a4701f6",
-    "d5520530b9ca3b2d8beda4c4c8a866c40ddaec585caa8e498e32db34df4c993e"
-   ],
-   "notePath": "hotel_terms_v2_4.vcf"
-  },
-  {
-   "path": "rpi_vs_comfilepi_19.vcf",
-   "name": "상식용어어원_라즈베리파이vs컴파일파이_19장.vcf",
-   "sha": "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
-   "at": "2026-12-24T22:15:45Z"
-  },
-  {
-   "type": "renameAfter",
-   "at": "2026-12-25",
-   "why": "호텔 용어·라즈베리 파이 vs 컴파일 파이 이름 번호 앞에 제목 (200장)",
-   "name": "호텔·라즈베리 파이 용어 이름에 제목",
-   "path": "rename/hotel_rpi_titles.json",
-   "sha": "04965114deeed2f2d1736a4ab85e922bfd382a808c69bce10f992f21a528ad77",
-   "after": [
-    "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
-    "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
-    "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
-    "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
-    "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6"
-   ]
-  },
-  {
-   "path": "helicobacter15_im8.vcf",
-   "name": "상식용어_생활건강의료_헬리코박터15_장피화생8_23장.vcf",
-   "sha": "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7",
-   "at": "2026-12-25T07:42:14Z"
-  },
-  {
-   "type": "renameAfter",
-   "at": "2026-12-25",
-   "why": "대표님: 번호 앞 제목 빼기 (호텔 용어·라즈베리 파이·헬리코박터·장피화생 223장, 01 02 03 차례대로)",
-   "name": "단어 연락처 이름에서 제목 빼기",
-   "path": "rename/no_titles_back.json",
-   "sha": "76577a2364bc0adb3adcc40e470f4c6d5d0928d7d9ad2f932183dcce68a07dff",
-   "after": [
-    "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
-    "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
-    "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
-    "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
-    "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
-    "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7"
-   ]
-  },
-  {
-   "type": "renameAfter",
-   "at": "2026-12-25T10",
-   "why": "대표님: 번호를 앞에, 제목은 번호 뒤에 (호텔 용어는 001~181 세 자리) 223장",
-   "name": "단어 연락처 이름 번호 먼저 제목 뒤",
-   "path": "rename/number_then_title.json",
-   "sha": "817dc76284c4b1ad7ed3db9a91eebe0a7d6180a8081dfa26f9b2e1f438dd289a",
-   "after": [
-    "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
-    "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
-    "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
-    "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
-    "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
-    "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7"
-   ]
-  },
-  {
-   "type": "renameAfter",
-   "at": "2026-12-25T10b",
-   "why": "대표님 최종: 제목 없이 번호만 (호텔 용어 01~181, 라즈베리 파이 01~19, 헬리코박터 01~15, 장피화생 01~08)",
-   "name": "단어 연락처 이름 제목 없이 번호만",
-   "path": "rename/no_titles_final.json",
-   "sha": "ce9b79b6f202a996ab4c65b7385305511d45126d850c4ad421a23301896362b1",
-   "after": [
-    "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
-    "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
-    "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
-    "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
-    "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
-    "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7"
-   ]
-  },
-  {
-   "type": "renameAfter",
-   "at": "2026-12-25T10c",
-   "why": "대표님 최종: 헬리코박터·장피화생 번호 뒤 제목도 제목 없이 번호만",
-   "name": "헬리코박터·장피화생 이름 번호만",
-   "path": "rename/no_titles_final_hp.json",
-   "sha": "10e2bb54721c147826d75039d6f1f4241bb2eb136e1920fbb6c802f10f200cdb",
-   "after": [
-    "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
-    "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
-    "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
-    "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
-    "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
-    "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7"
-   ]
-  },
-  {
-   "type": "renameAfter",
-   "at": "2026-12-25T10d",
-   "why": "대표님 최종: 번호 먼저, 제목은 번호 뒤 (호텔 용어 001~181 세 자리)",
-   "name": "단어 연락처 이름 번호 뒤에 제목",
-   "path": "rename/number_title_final.json",
-   "sha": "11cd812d99d6daf497160736ea76865b9cc893cb5fd3d23171ce3ae351dc169e",
-   "after": [
-    "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
-    "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
-    "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
-    "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
-    "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
-    "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7"
-   ]
-  }
- ]
+  ]
 }
