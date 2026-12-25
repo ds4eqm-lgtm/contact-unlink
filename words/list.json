@@ -347,6 +347,12 @@
       "name": "상식용어어원_지니어스_4장.vcf",
       "sha": "a3ef3b34e1a76c6e92c0edd6333bc1e6101b615dde9f596e38b7ed8ad6f37c8f",
       "at": "2026-12-25T21:15:25Z"
+    },
+    {
+      "path": "hp_transmission_7.vcf",
+      "name": "상식용어_생활건강의료_헬리코박터_전염경로_7장.vcf",
+      "sha": "e20ad4283d145a7e3efbc5093b79b5640bf6a7dafaa52cc02dde2c4f7145e706",
+      "at": "2026-12-25T21:26:38Z"
     }
   ]
 }
