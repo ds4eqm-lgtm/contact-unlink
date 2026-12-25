@@ -309,6 +309,22 @@
     "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
     "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7"
    ]
+  },
+  {
+   "type": "renameAfter",
+   "at": "2026-12-25T10c",
+   "why": "대표님 최종: 헬리코박터·장피화생 번호 뒤 제목도 제목 없이 번호만",
+   "name": "헬리코박터·장피화생 이름 번호만",
+   "path": "rename/no_titles_final_hp.json",
+   "sha": "10e2bb54721c147826d75039d6f1f4241bb2eb136e1920fbb6c802f10f200cdb",
+   "after": [
+    "4cdfcd69988d99b8f4c5e7dabf1922ea7246f7b677f17e42c8a2968acb4f0b8a",
+    "596572a686f51382ead0f1fa1837494e364f011f6097744bd1b67661b653f205",
+    "5fc96deb47358afba617fe0237baf6ffc147c5e1fec4a520711c9d620071e0d1",
+    "a7c8fc23912321c1d935ad66e0ed48b1055b5ee3e34adf5e51407aef50fccea7",
+    "9185353d54c6a312ae5ccd91a2b41075b42e1a052988461ef39cecdac91598f6",
+    "d6c1854d02fb9a0601ce5ca1884f2dd1ad568350fc39c77cbbac45c1121a9cb7"
+   ]
   }
  ]
 }
