@@ -268,7 +268,7 @@ window.BTNPLACE={run:run,moved:function(){return moved},ver:4};
 </head>
 <body>
 <div class="holdbar" id="holdbar"></div>
-<header><span id="ver">Ver 0.408</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
+<header><span id="ver">Ver 0.409</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
 <div id="bdCard" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4">
   <button class="pri" id="bdBtn" style="width:100%;padding:16px;font-size:20px;background:#15803d" onclick="bdTop()" title="Claude가 보낸 이름 바꾸기·메모 고치기·사진 넣기 묶음입니다. 이 단추 한 번이면 바꿉니다(먼저 3장으로 시험한 뒤). 무엇이 바뀌는지는 아래 [📋 바뀔 목록 보기]로 보실 수 있습니다. 고친 이력에 남아 [◀ 뒤로 되돌리기] 한 번으로 되돌릴 수 있습니다">✔ 확인</button>
   <button class="sm" id="bdView" style="display:none;margin-top:6px" onclick="bdOpen()" title="바뀔 이름·메모·사진을 한 화면에 모두 보여 드립니다. 보시기만 해도 되고, 거기서 확인하셔도 됩니다">📋 바뀔 목록 보기</button>
@@ -990,6 +990,16 @@ setInterval(drawAllBar, 1500);
 let hLag = 0, hLast = performance.now(), hInfo = '', hIdle = 0;
 setInterval(() => { const n = performance.now(), d = n - hLast - 500; hLast = n; if (document.visibilityState !== 'visible' || d > 15000) { hLag = 0; return; } hLag = Math.max(hLag * 0.6, d); }, 500); // 화면을 꺼 둔 사이(시계가 쉼)는 버벅거림으로 세지 않는다
 document.addEventListener('visibilitychange', () => { hLast = performance.now(); hLag = 0; });
+/* Ver 0.409: 주소에서 사진 받는 동안은 상태 줄에도 그 일과 %를 보이고, 4분 넘게 숫자가 그대로면(사이트가 기다리라고 한 때 말고) 저절로 다시 깨운다 */
+let hPU = { k: '', at: 0, kick: 0 };
+function hPhotoUrl(){ let p = {}; try { p = JSON.parse(App.bundleState() || '{}'); } catch(e){ return null; } if (!p.running || !p.waitUrl) return null;
+  const u = p.url || {}, d = (+u.got || 0) + (+u.fail || 0), n = +u.n || 0, pc = n ? Math.floor(d * 1000 / n) / 10 : 0, k = d + '/' + n, now = Date.now();
+  if (k !== hPU.k) { hPU.k = k; hPU.at = now; } const still = Math.round((now - hPU.at) / 1000);
+  let t = `일하는 중 · 상식 용어 사진 주소에서 받는 중 ${d.toLocaleString()} / ${n.toLocaleString()}장 (${pc}%) · 화면을 꺼도 됩니다`, lv = 0;
+  if (u.back) t += ` · 사이트가 기다리라고 해 ${u.nextSec || ''}초 쉬는 중`;
+  else if (still >= 240) { lv = 1; t += ` · ${Math.round(still / 60)}분째 그대로라 다시 깨웠습니다`; if (now - hPU.kick > 60000) { hPU.kick = now; try { App.bundleResume(); } catch(e){} } }
+  return { t, lv }; }
+function verShow(){ let a = '', w = ''; try { a = App.version(); w = App.webVer ? App.webVer() : a; } catch(e){} return w && w !== a ? `Ver ${w} (앱 ${a} · 화면 ${w})` : `Ver ${a}`; }
 function healthDraw(){ try {
   const h = JSON.parse(App.health() || '{}'), still = Math.round((h.still || 0) / 1000), lag = Math.round(hLag);
   let lv = 0, t;
@@ -997,7 +1007,7 @@ function healthDraw(){ try {
     if (still < 60) t = `잘 돌아가는 중 · ${h.busy}`;
     else if (still < 300) { lv = 1; t = `느림 · ${h.busy} · ${still}초째 같은 단계 (모바일 폰이 계산하는 중, 기다리면 이어짐)`; }
     else { lv = 2; t = `멈춘 것 같음 · ${h.busy} · ${Math.round(still/60)}분째 그대로 (앱을 껐다 켜도 이어서 합니다)`; }
-  } else t = '쉬는 중 · 할 일이 없습니다 (연락처가 바뀌면 저절로 깨어납니다)';
+  } else { const pu = hPhotoUrl(); if (pu) { t = pu.t; lv = pu.lv; } else t = '쉬는 중 · 할 일이 없습니다 (연락처가 바뀌면 저절로 깨어납니다)'; }
   if (lag > 2000) { lv = 2; t = `화면이 멈춤(렉) · ${(lag/1000).toFixed(1)}초 늦음 · ` + t; }
   else if (lag > 300) { lv = Math.max(lv, 1); t = `화면 버벅거림 · ${(lag/1000).toFixed(1)}초 늦음 · ` + t; }
   const mem = h.maxMB ? Math.round(h.memMB * 100 / h.maxMB) : 0; if (h.maxMB) { if (mem >= 90) lv = Math.max(lv, 1); t += ` · 앱 작업 공간 ${mem}%${mem >= 90 ? ' (꽉 차면 앱이 꺼질 수 있어 스스로 비우는 중)' : ''}`; } /* Ver 0.216 (대표님: % 표시는 다른 일을 더 시킬지 정하는 데 도움 → 늘 보임) */ /* Ver 0.215: '메모리'는 이 앱이 일할 때 쓰는 작업 공간(안드로이드가 앱마다 정해 준 양, 저장 공간과 다름). 다 쓴 것을 먼저 비운 뒤 재고, 90% 넘을 때만 보인다 */
@@ -2131,7 +2141,7 @@ window.onUpdateInfo = t => {
   // Ver 0.214 (대표님: 진행을 지켜보는데 앱이 혼자 꺼짐): 켜 둔 동안 저절로 찾은 새 판은 받아만 두고, 앱 화면을 나가면 그때 바꾼다. [⟳ 업데이트]를 누르거나 앱을 막 켰을 때는 예전처럼 바로 바꾼다
   // Ver 0.254: 켜 둔 동안 찾은 새 판은 받아 두고, 하던 일이 없으면 10초 센 뒤 바로 바꾼다 (onUpdateWait)
   if (j && j.ver && j.apk && verNum(j.ver) > verNum(App.version()) && !updAsk && Date.now() - launchT > 20000 && App.doUpdateLater) { if (waitVer !== j.ver) { if (App.doUpdateLater2) App.doUpdateLater2(j.apk, j.ver); else App.doUpdateLater(j.apk); } else updIdle(); goStart(); return; }
-  if (!j || !j.ver || verNum(j.ver) <= verNum(App.version()) || !j.apk) { if (updAsk) { updAsk = false; const ok = !!(j && j.ver); updBan(ok ? `확인 100% ✔ · 이미 최신판입니다 (Ver ${esc(App.version())}, 저장소 Ver ${esc(j.ver)})` : '확인 실패 · 새 판 정보를 받지 못했습니다. 인터넷을 확인하고 다시 눌러 주세요', !ok); toast(ok ? `이미 최신판입니다 (Ver ${App.version()})` : '새 판 정보를 받지 못했습니다. 인터넷을 확인해 주세요'); setTimeout(() => { if (!updating) $('#banner').style.display = 'none'; }, 6000); }
+  if (!j || !j.ver || verNum(j.ver) <= verNum(App.version()) || !j.apk) { if (updAsk) { updAsk = false; const ok = !!(j && j.ver); updBan(ok ? `확인 100% ✔ · 이미 최신판입니다 (${esc(verShow())})` : '확인 실패 · 새 판 정보를 받지 못했습니다. 인터넷을 확인하고 다시 눌러 주세요', !ok); toast(ok ? `이미 최신판입니다 (${verShow()})` : '새 판 정보를 받지 못했습니다. 인터넷을 확인해 주세요'); setTimeout(() => { if (!updating) $('#banner').style.display = 'none'; }, 6000); }
     // Ver 0.51: 최신판인데 아직 "스스로 업데이트" 준비가 안 됐으면, 지금 한 번 스스로 다시 깔아 다음부터 묻지 않게 한다
     if (j && j.ver && !adoptTried) { adoptTried = true; try { if (App.selfAdopt()) { upFound = true; updating = true; updLast = Date.now(); return; } } catch(e){} }
     goStart(); return; }
@@ -2158,7 +2168,7 @@ function updLaterNow(){ if (updCd) { clearInterval(updCd); updCd = 0; } updLater
 function updWaitGo(){ if (updCd) { clearInterval(updCd); updCd = 0; } upVer = waitVer; updating = true; upFound = true; updLast = Date.now(); updBan(`받아 둔 새 판 Ver ${esc(waitVer)} 100% ✔ → 설치 시작`); if (App.installWaitNow) App.installWaitNow(); else updNow(); }
 setInterval(updIdle, 3000); /* Ver 0.298 (대표님: 새 판이 최대한 빨리 반영되게): 하던 일이 끝나면 3초 안에 바꾸기 세기 시작 (예전 15초) */
 // Ver 0.254: 단추를 누를 때마다 맨 위 막대에 바로 보여 준다 (① 확인 → ② 받기 % → ③ 설치 %)
-function updBan(m, fail){ const b = $('#banner'); b.style.display = 'block'; b.style.position = 'sticky'; b.style.top = '0'; b.style.zIndex = '40'; banTop(); b.innerHTML = `<div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1">업데이트 (지금 Ver ${esc(App.version())})</b><b style="font-size:22px;color:${fail ? '#c62828' : '#1f63d6'}">${fail ? '실패' : '확인'}</b></div><div class="sub">${m}</div>`; }
+function updBan(m, fail){ const b = $('#banner'); b.style.display = 'block'; b.style.position = 'sticky'; b.style.top = '0'; b.style.zIndex = '40'; banTop(); b.innerHTML = `<div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1">업데이트 (지금 ${esc(verShow())})</b><b style="font-size:22px;color:${fail ? '#c62828' : '#1f63d6'}">${fail ? '실패' : '확인'}</b></div><div class="sub">${m}</div>`; }
 setTimeout(() => { try { const w = App.exitWhy(); if (w) toast('지난번에 앱이 꺼진 까닭: ' + w + '. 하던 일은 그 자리부터 이어서 합니다.'); } catch(e){} }, 2500); // Ver 0.214
 let updPress = 0;
 function updNow(){ updPress++; updAsk = true; updLater = false; if (updCd) { clearInterval(updCd); updCd = 0; }
