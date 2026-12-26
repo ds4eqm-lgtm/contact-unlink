@@ -268,7 +268,7 @@ window.BTNPLACE={run:run,moved:function(){return moved},ver:4};
 </head>
 <body>
 <div class="holdbar" id="holdbar"></div>
-<header><span id="ver">Ver 0.417</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
+<header><span id="ver">Ver 0.418</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
 <div id="wsTop" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4" title="이름이 같고 메모가 빈칸·줄바꿈·칸 나눔(|)만 다른 연락처입니다. 글자나 숫자가 하나라도 다르면 여기 들어오지 않습니다. 큰 사진 쪽을 남깁니다"></div>
 <div id="bdCard" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4">
   <button class="pri" id="bdBtn" style="width:100%;padding:16px;font-size:20px;background:#15803d" onclick="bdTop()" title="Claude가 보낸 이름 바꾸기·메모 고치기·사진 넣기 묶음입니다. 이 단추 한 번이면 바꿉니다(먼저 3장으로 시험한 뒤). 무엇이 바뀌는지는 아래 [📋 바뀔 목록 보기]로 보실 수 있습니다. 고친 이력에 남아 [◀ 뒤로 되돌리기] 한 번으로 되돌릴 수 있습니다">✔ 확인</button>
@@ -1000,7 +1000,10 @@ function hPhotoUrl(){ let p = {}; try { p = JSON.parse(App.bundleState() || '{}'
   if (u.back) t += ` · 사이트가 기다리라고 해 ${u.nextSec || ''}초 쉬는 중`;
   else if (still >= 240) { lv = 1; t += ` · ${Math.round(still / 60)}분째 그대로라 다시 깨웠습니다`; if (now - hPU.kick > 60000) { hPU.kick = now; try { App.bundleResume(); } catch(e){} } }
   return { t, lv }; }
-function verShow(){ let a = '', w = ''; try { a = App.version(); w = App.webVer ? App.webVer() : a; } catch(e){} return w && w !== a ? `Ver ${w} (앱 ${a} · 화면 ${w})` : `Ver ${a}`; }
+const PAGE_VER = ((document.getElementById('ver') || {}).textContent || '').replace(/^Ver\s*/, '').trim(); /* Ver 0.418: 이 화면 파일 자체의 판 번호(내보낼 때 적힘) */
+function verShow(){ let a = '', w = ''; try { a = App.version(); w = App.webVer ? App.webVer() : a; } catch(e){} const me = PAGE_VER; /* Ver 0.418: 지금 떠 있는 화면 판은 이 화면 안의 번호. 받아 둔 판이 더 새것이면 그렇다고 적는다 */
+  const got = w && w !== me && verNum(w) > verNum(me) ? ` · 새 화면 ${w} 받아 둠 (앱을 닫았다 다시 열면 바뀜)` : ''; return (me !== a ? `Ver ${me} (앱 ${a} · 화면 ${me})` : `Ver ${a}`) + got; }
+function verNum(v){ const m = /^(\d+)\.(\d+)$/.exec(String(v || '')); return m ? +m[1] * 100000 + +m[2] : 0; }
 function healthDraw(){ try {
   const h = JSON.parse(App.health() || '{}'), still = Math.round((h.still || 0) / 1000), lag = Math.round(hLag);
   let lv = 0, t;
@@ -1408,10 +1411,13 @@ function dupRunShow(){ const b = $('#dupGo'); if (!b || !dupRun) return; b.disab
 setInterval(() => { if (dupRun) { if (!working && dupRun.at && Date.now() - dupRun.at > 5000) { dupRun = null; drawDup(); } else { dupRunShow(); wsTopDraw(); } } }, 1000);
 /* Ver 0.416 (대표님이 90% 목록을 찾지 못하심): 앱이 스스로 같은 연락처를 찾아, 빈칸·줄바꿈·|만 다른 것이 미리 체크돼 있으면 첫 화면 맨 위에 초록 단추 하나로 보인다.
    목록은 작은 단추로 보고, 누르면 확인 한 번 → 전체 백업 → 지우기 직전 다시 견주기 → 지우기 (되돌리기 그대로) */
-function wsCount(){ try { if (!exact) return 0; return simList().reduce((a, g) => a + g.del.filter(d => d.ws && simOn(d)).length, 0); } catch(e){ return 0; } }
+let wsAt = '', wsSeen = null;
+function wsCount(){ if (exact && exact !== wsSeen) { wsSeen = exact; const d = new Date(); wsAt = `${String(d.getHours()).padStart(2, '0')}시 ${String(d.getMinutes()).padStart(2, '0')}분`; } try { if (!exact) return 0; return simList().reduce((a, g) => a + g.del.filter(d => d.ws && simOn(d)).length, 0); } catch(e){ return 0; } }
 function wsTopDraw(){ const c = $('#wsTop'); if (!c) return; const n = wsCount(), tot = dupTot();
   if (dupRun) { c.style.display = ''; c.innerHTML = `<div style="font-size:18px;font-weight:800;color:#15803d">${esc(dupRunText())}</div><div class="sub" style="margin-top:4px">끝나면 같은 연락처를 저절로 다시 찾습니다</div>`; return; }
-  if (!(n > 0 && tot > 0 && !dupRisky().length)) { c.style.display = 'none'; c.innerHTML = ''; return; }
+  if (!(n > 0 && tot > 0 && !dupRisky().length)) { const t = simThr() >= 100 ? '같은 연락처 목록이 100%만 보기로 되어 있어 빈칸만 다른 것은 찾지 않습니다' : exact ? `✔ ${wsAt || ''} 찾아봄 · 빈칸·줄바꿈·|만 다른 연락처 ${n ? n + '장이 있지만 잃는 것이 있는 카드가 섞여 아래 목록에서 확인이 필요합니다' : '없습니다 (지울 것 없음)'}` : (working ? '' : '빈칸·줄바꿈·|만 다른 연락처는 곧 저절로 찾습니다');
+    if (!t) { c.style.display = 'none'; c.innerHTML = ''; return; } c.style.display = ''; c.style.padding = '6px 10px'; c.style.border = '1px solid #86efac'; c.innerHTML = `<div class="sub" style="color:#15803d;font-weight:700">${esc(t)}</div>`; return; }
+  c.style.padding = '12px'; c.style.border = '3px solid #15803d';
   const was = c.style.display !== 'none'; c.style.display = ''; if (!was) setTimeout(() => { try { if (c.getBoundingClientRect().top < 120) window.scrollTo(0, 0); } catch(e){} }, 80); /* 새로 나타나면 보이게 */
   c.innerHTML = `<button class="pri" style="width:100%;padding:16px;font-size:20px;background:#15803d" onclick="wsGo()">✔ 백업하고 ${tot}개 지우기</button>
   <div style="margin-top:8px;font-size:16px;font-weight:700;color:#15803d">빈칸·줄바꿈·| 만 다른 연락처 ${n}장${tot > n ? ` + 지워도 잃는 것 없는 같은 연락처 ${tot - n}장` : ''} · 사진이 큰 쪽을 남깁니다</div>
@@ -2255,7 +2261,7 @@ function start(){
   // Ver 0.96: 3시간 안에 이미 자동 풀기를 끝냈으면 켤 때마다 다시 하지 않는다
   if (seen && s.auto && !App.autoRecent()) { appCd('auto', '자동 풀기: 다시 묶인 것이 있는지 보고 풉니다 (먼저 백업)', () => { if (!working) { busyOn(); working = true; App.autoNow(); } }); } else scan(); // Ver 0.123: 5, 4, 3, 2, 1 뒤
 }
-$('#ver').textContent = 'Ver ' + (App.webVer ? App.webVer() : App.version()); /* Ver 0.406: 받아 바꾼 화면이면 그 판 번호 */
+$('#ver').textContent = 'Ver ' + PAGE_VER; /* Ver 0.406: 받아 바꾼 화면이면 그 판 번호 */
 // 0.5: 새 판으로 바뀐 뒤 처음 켜면 몇 판에서 몇 판으로 바뀌었는지 보여 준다
 try {
   const pv = localStorage.getItem('lastVer'), cv = App.version();
@@ -3356,7 +3362,7 @@ function moreDraw(){ const o = moreOpen(), b = document.getElementById('moreBox'
 function moreTog(){ try { localStorage.setItem('moreOpen', moreOpen() ? '0' : '1'); } catch(e){} moreDraw(); }
 function moreShow(){ if (!moreOpen()) { try { localStorage.setItem('moreOpen', '1'); } catch(e){} moreDraw(); } }
 function moreTick(){ const s = document.getElementById('moreSum'), ib = document.getElementById('idleBig');
-  if (ib) { const vis = id => { const e = document.getElementById(id); return e && e.style.display !== 'none'; }; ib.style.display = vis('bdCard') || vis('ccCard') || vis('daCard') || vis('wsTop') ? 'none' : ''; }
+  if (ib) { const vis = id => { const e = document.getElementById(id); return e && e.style.display !== 'none'; }; ib.style.display = vis('bdCard') || vis('ccCard') || vis('daCard') || document.querySelector('#wsTop button.pri') ? 'none' : ''; }
   if (!s) return; if (moreOpen()) { s.innerHTML = ''; return; }
   const L = [['tidyRes', '🧹 정리'], ['wnMsg', '📥 새 상식 용어'], ['termRes', '📤 내보내기'], ['zeroRes', '🔍 0만 다른 짝'], ['ppRes', '🖼 사진만 다른 것']];
   const out = []; L.forEach(([id, nm]) => { const e = document.getElementById(id); if (!e) return; const x = (e.textContent || '').replace(/\s+/g, ' ').trim(); if (!x || /^누르시면 앱이 고르고/.test(x) || id === 'wnMsg' && !/\d+%|받는 중|넣는 중/.test(x)) return; out.push(`<div>${nm}: ${esc(x.length > 90 ? x.slice(0, 90) + '…' : x)}</div>`); });
