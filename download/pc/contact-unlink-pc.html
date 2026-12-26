@@ -235,7 +235,7 @@ window.BTNPLACE={run:run,moved:function(){return moved},ver:4};
 })();
 </script>
 </head><body>
-<header><span id="ver">Ver 0.407</span><h1>묶인 연락처 풀기 PC판</h1><span class="sub" id="upd" style="margin-left:auto"></span><button id="bAdm" style="margin-right:8px" onclick="ADMLOCK.open()" title="관리자 비밀번호(두 번 넣기)·틀린 횟수·잠금 시간·Windows Hello 지문을 정합니다. ⚠ 표시가 붙은 지우기·되살리기 기능은 이 비밀번호를 넣어야 열립니다">🔐 관리자</button><button id="bShort" style="margin-right:8px" onclick="shortGo()" title="바탕화면·시작 메뉴·작업 표시줄에 이 프로그램 바로가기를 만들고, 컴퓨터를 켤 때 같이 켜지게 합니다. 이미 있으면 새 아이콘으로 바꿀지 묻습니다">📌 바탕화면 바로가기</button><button class="pri" id="bUpd" onclick="updCheck(true)" title="지금 바로 새 판이 있는지 확인합니다. 있으면 받기 N% → 설치 N% 뒤 저절로 다시 켜집니다. 최신이면 최신판이라고 알려 드립니다. 백업·설정은 그대로입니다">⟳ 업데이트</button></header>
+<header><span id="ver">Ver 0.408</span><h1>묶인 연락처 풀기 PC판</h1><span class="sub" id="upd" style="margin-left:auto"></span><button id="bAdm" style="margin-right:8px" onclick="ADMLOCK.open()" title="관리자 비밀번호(두 번 넣기)·틀린 횟수·잠금 시간·Windows Hello 지문을 정합니다. ⚠ 표시가 붙은 지우기·되살리기 기능은 이 비밀번호를 넣어야 열립니다">🔐 관리자</button><button id="bShort" style="margin-right:8px" onclick="shortGo()" title="바탕화면·시작 메뉴·작업 표시줄에 이 프로그램 바로가기를 만들고, 컴퓨터를 켤 때 같이 켜지게 합니다. 이미 있으면 새 아이콘으로 바꿀지 묻습니다">📌 바탕화면 바로가기</button><button class="pri" id="bUpd" onclick="updCheck(true)" title="지금 바로 새 판이 있는지 확인합니다. 있으면 받기 N% → 설치 N% 뒤 저절로 다시 켜집니다. 최신이면 최신판이라고 알려 드립니다. 백업·설정은 그대로입니다">⟳ 업데이트</button></header>
 <div id="histBar" style="display:flex;gap:6px;justify-content:flex-end;margin:4px 10px 0;flex-wrap:wrap"><button onclick="pcHistBack()" style="background:#b3541e;color:#fff" title="모바일 폰에서 가장 최근에 한 일 하나를 뒤로 되돌립니다. 누르기 전에 무엇이 되돌아가는지 초까지 보여 드립니다.">◀ 뒤로 되돌리기</button><button onclick="pcHistFwd()" style="background:#2e7d32;color:#fff" title="뒤로 되돌린 것을 다시 원래 한 대로 돌립니다. 누르기 전에 처음 고친 시각과 뒤로 되돌린 시각을 보여 드립니다.">앞으로 되돌리기 ▶</button><button onclick="pcHistOpen()" title="모바일 폰의 연락처를 누가·언제(초까지)·어떤 것을 바꿨는지 모두 봅니다.">📜 고친 이력</button></div>
 <main>
 <div class="card">
@@ -783,7 +783,7 @@ function memoOpenPc(){
   MEMO.open({ clearOnSend: true, where: 'PC에서 만들어 이어진 모바일 폰으로 보냅니다 (이어지지 않았으면 PC에 받아 두었다가 이어지면 저절로).',
     send: async (v, fn, n) => { await vqAdd([new File([v], fn, { type: 'text/vcard' })]); return `<b style="color:#15803d">✔ 연락처 ${n}개 파일(${MEMO.h(fn)})을 만들어 6번 칸에 넣었습니다.</b> 모바일 폰이 이어지면 저절로 보내 더합니다. 진행은 6번 칸에서 보입니다.`; } });
 }
-const VER = '0.407';
+const VER = '0.408';
 document.getElementById('ver').textContent = 'Ver ' + VER; // Ver 0.61: 위 칸 번호가 예전 번호(0.45)로 보이던 것 고침
 const LINK = 'https://github.com/ds4eqm-lgtm/contact-unlink';
 const PHOTO = '사진원본', BASE = '묶인연락처풀기';
@@ -1217,13 +1217,14 @@ function pdDraw(){
   const mine = myDevs().has(r.dev);
   b.innerHTML = `<div style="font-weight:700;margin:6px 0">찾았습니다: 100% 같은 묶음 ${r.ng}개 · 지울 것 ${r.nd}개 · 남길 것 ${r.ng}개 (연락처 ${(r.total||0).toLocaleString()}개 중, 아직 지우지 않았습니다)</div>
     <div style="max-height:300px;overflow:auto;border:1px solid #e5e7eb;border-radius:8px;padding:6px">${(r.groups||[]).slice(0, 300).map(g => `<div style="border-top:1px solid #eee;padding:4px 0"><span class="sub">${g.n}개가 100% 같음 → ${g.n - 1}개 지움</span><div class="sub">남김: ${vEsc(g.keep.name || '(이름 없음)')} ${vEsc((g.keep.phones || []).join(', '))}</div>${(g.del||[]).map(m => `<div class="sub" style="color:#b91c1c">지움: ${vEsc(m.name || '(이름 없음)')} ${vEsc((m.phones || []).join(', '))}</div>`).join('')}</div>`).join('')}</div>
-    <div style="margin-top:10px;padding:8px;border:1px dashed #b91c1c;border-radius:10px"><b>3단계 확인</b>
+    ${mine ? `<div style="margin-top:10px;padding:10px;border:2px solid #15803d;border-radius:12px;background:#f0fdf4"><b style="color:#15803d">✔ 지금 쓰는 대표님 모바일 폰(${vEsc(r.name || '')} · ${vEsc(devShort(r.dev))})입니다. 지울 ${r.nd}개는 남는 쪽과 모든 칸·사진이 100% 같아 지워도 잃는 것이 없습니다.</b><div class="sub">먼저 전체 백업을 하고, 지우기 바로 전에 한 번 더 견주어 그사이 달라진 것은 빼고 지웁니다. 되살리기도 그대로 됩니다.</div></div>
+    <div class="row" style="margin-top:8px"><button id="pdGo" class="pri" style="background:#15803d;font-size:17px;padding:12px 20px" onclick="pdDel()">✔ 백업하고 ${r.nd}개 지우기</button><button onclick="pdRes=null;pdDraw();$('#dupMsg').textContent='취소했습니다. 아무것도 지우지 않았습니다'">취소</button></div>` : `<div style="margin-top:10px;padding:8px;border:1px dashed #b91c1c;border-radius:10px"><b>3단계 확인</b> <span class="sub">(처음 보는 기계라 3단계로 확인합니다)</span>
       <div class="sub">① 이 모바일 폰이 맞습니까? <b>${vEsc(r.name || '')}</b> · 기기 번호 ${vEsc(devShort(r.dev))}${mine ? ' (지금 쓰는 대표님 모바일 폰)' : ' (처음 보는 기계)'} <label><input type="checkbox" id="pd1" onchange="pdChk()"> 예, 맞습니다</label></div>
       <div class="sub">② 지울 개수 <b>${r.nd}</b>를 그대로 적어 주세요: <input id="pd2" inputmode="numeric" style="width:90px" oninput="pdChk()"></div>
       <div class="sub">③ 확인 숫자 <b style="font-size:18px;letter-spacing:2px">${pdCode}</b>를 적어 주세요: <input id="pd3" inputmode="numeric" maxlength="4" style="width:70px" oninput="pdChk()"></div></div>
-    <div class="row" style="margin-top:8px"><button id="pdGo" class="pri" style="background:#b91c1c" disabled onclick="pdDel()">백업하고 ${r.nd}개 지우기</button><button onclick="pdRes=null;pdDraw();$('#dupMsg').textContent='취소했습니다. 아무것도 지우지 않았습니다'">취소</button></div>`;
+    <div class="row" style="margin-top:8px"><button id="pdGo" class="pri" style="background:#b91c1c" disabled onclick="pdDel()">백업하고 ${r.nd}개 지우기</button><button onclick="pdRes=null;pdDraw();$('#dupMsg').textContent='취소했습니다. 아무것도 지우지 않았습니다'">취소</button></div>`}`;
 }
-function pdChk(){ const ok = !!pdRes && $('#pd1').checked && $('#pd2').value.trim() === String(pdRes.nd) && $('#pd3').value.trim() === pdCode; $('#pdGo').disabled = !ok; return ok; }
+function pdChk(){ if (pdRes && !$('#pd1')) return myDevs().has(pdRes.dev); /* Ver 0.408: 지금 쓰는 모바일 폰 + 100% 같은 것은 한 번 누르기 */ const ok = !!pdRes && $('#pd1').checked && $('#pd2').value.trim() === String(pdRes.nd) && $('#pd3').value.trim() === pdCode; $('#pdGo').disabled = !ok; return ok; }
 async function pdDel(){
   if (pdBusy || !pdChk()) return; pdBusy = true; const nd = pdRes.nd; $('#dupBox').innerHTML = '';
   try {
