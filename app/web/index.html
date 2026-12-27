@@ -268,7 +268,7 @@ window.BTNPLACE={run:run,moved:function(){return moved},ver:4};
 </head>
 <body>
 <div class="holdbar" id="holdbar"></div>
-<header><span id="ver">Ver 0.426</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
+<header><span id="ver">Ver 0.427</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
 <div id="wsTop" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4" title="이름이 같고 메모가 빈칸·줄바꿈·칸 나눔(|)만 다른 연락처입니다. 글자나 숫자가 하나라도 다르면 여기 들어오지 않습니다. 큰 사진 쪽을 남깁니다"></div>
 <div id="bdCard" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4">
   <button class="pri" id="bdBtn" style="width:100%;padding:16px;font-size:20px;background:#15803d" onclick="bdTop()" title="Claude가 보낸 이름 바꾸기·메모 고치기·사진 넣기 묶음입니다. 이 단추 한 번이면 바꿉니다(먼저 3장으로 시험한 뒤). 무엇이 바뀌는지는 아래 [📋 바뀔 목록 보기]로 보실 수 있습니다. 고친 이력에 남아 [◀ 뒤로 되돌리기] 한 번으로 되돌릴 수 있습니다">✔ 확인</button>
@@ -1450,9 +1450,9 @@ function phPretty(t){ let m = t.match(/^(.+?) · (is_super_primary|is_primary|da
   if (m) { const ap = phApp(m[1]); return (ap || m[1]) + ' · ' + (ap ? phColKo('', m[2]) : phColKo(m[1], m[2])) + ':' + m[3]; }
   m = t.match(/^숨은 줄 (\S+)(.*)$/); if (m) return (phApp(m[1]) || '모르는 줄 (' + m[1] + ')') + m[2];
   return t; }
-function phSide(p){ const d = p.d || []; let m; for (const t of d) if ((m = t.match(/^큰 원본 사진: (.+?) ↔ (.+)$/))) { const a = m[1] !== '없음', b = m[2] !== '없음'; if (a !== b) return a ? [+p.a, +p.b] : [+p.b, +p.a]; return null; }
+function phSide(p){ if (p.hKeep && p.hDel) return [+p.hKeep, +p.hDel]; const d = p.d || []; let m; for (const t of d) if ((m = t.match(/^큰 원본 사진: (.+?) ↔ (.+)$/))) { const a = m[1] !== '없음', b = m[2] !== '없음'; if (a !== b) return a ? [+p.a, +p.b] : [+p.b, +p.a]; return null; }
   for (const t of d) if ((m = t.match(/^작은 사진: 줄 수가 다름 \((\d+)줄 ↔ (\d+)줄\)/))) { const a = +m[1] > 0, b = +m[2] > 0; if (a !== b) return a ? [+p.a, +p.b] : [+p.b, +p.a]; } return null; }
-function phHid(p){ if (!p || !p.ph1 || p.np) return false; const ks = (p.d || []).map(phLk); if (ks.some(k => k.more)) return false; const r = ks.filter(k => !k.photo); return r.length > 0 && r.every(k => k.hid) && !!phSide(p); }
+function phHid(p){ if (!p || !p.ph1 || p.np) return false; if (p.hidOnly !== undefined) return !!(p.hidOnly && p.hKeep && p.hDel); /* Ver 0.427: 모바일 폰이 모든 칸을 견준 결과 */ const ks = (p.d || []).map(phLk); if (ks.some(k => k.more)) return false; const r = ks.filter(k => !k.photo); return r.length > 0 && r.every(k => k.hid) && !!phSide(p); }
 let hidOff = {};
 function wsHid(){ try { if (!exact) return []; const busy = new Set([...delQ, ...(delRun || [])].map(q => +q[1])), out = [], seen = new Set();
   (exact.near || []).forEach(g => (g.pairs || []).forEach(p => { if (!phHid(p)) return; const s = phSide(p); if (seen.has(s[1]) || busy.has(s[1]) || hidOff[s[1]]) return; seen.add(s[1]); out.push([s[0], s[1], g.name]); })); return out; } catch(e){ return []; } }
@@ -1469,8 +1469,9 @@ function phOpen(){ if (exact) return phOpen0();
 function phOpen0(){ let o = $('#phBox'); if (!o) { o = document.createElement('div'); o.id = 'phBox'; o.style.cssText = 'position:fixed;inset:0;z-index:90;background:#fff;overflow:auto;padding:12px'; document.body.appendChild(o); } o.style.display = ''; phDraw(); o.scrollTop = 0; }
 function phClose(){ const o = $('#phBox'); if (o) o.style.display = 'none'; }
 function phDraw(){ const o = $('#phBox'); if (!o) return; o.style.overflowX = 'hidden'; const all = phPairs(), hidL = all.filter(x => x.hid), txtL = all.filter(x => !x.hid), cH = {}, cT = {}; let num = 0, more = 0;
-  hidL.forEach(({ p }) => new Set((p.d || []).map(phLk).filter(k => !k.photo).map(k => k.label)).forEach(k => cH[k] = (cH[k] || 0) + 1));
-  txtL.forEach(({ p }) => { const ks = new Set((p.d || []).map(phLk).filter(k => !k.photo && !k.more && !k.hid).map(k => k.label)); if (!ks.size) ks.add('그 밖 (8곳 넘게 다름 등)'); ks.forEach(k => cT[k] = (cT[k] || 0) + 1); if (phNumOnly(p)) num++; if ((p.d || []).some(t => /^… 그 밖에/.test(t))) more++; });
+  const hkL = (p, pre) => (p.hk || []).filter(x => x.startsWith(pre)).map(x => x.slice(pre.length));
+  hidL.forEach(({ p }) => new Set(p.hk ? hkL(p, '숨은:') : (p.d || []).map(phLk).filter(k => !k.photo).map(k => k.label)).forEach(k => cH[k] = (cH[k] || 0) + 1));
+  txtL.forEach(({ p }) => { const ks = new Set(p.hk ? hkL(p, '글:') : (p.d || []).map(phLk).filter(k => !k.photo && !k.more && !k.hid).map(k => k.label)); if (!ks.size) ks.add('그 밖 (8곳 넘게 다름 등)'); ks.forEach(k => cT[k] = (cT[k] || 0) + 1); if (phNumOnly(p)) num++; if ((p.d || []).some(t => /^… 그 밖에/.test(t))) more++; });
   const q = phQ.replace(/\s+/g, ''), src = phMode === 'hid' ? hidL : txtL, list = (q ? all : src).filter(({ g }) => !q || String(g.name || '').replace(/\s+/g, '').includes(q));
   const close = `<div style="display:flex;justify-content:flex-end"><button class="sm" onclick="phClose()">닫기 ✕</button></div>`;
   const open = id => `<a href="#" onclick="App.openRaw('${+id}','');return false">열어 보기</a>`, wrap = 'word-break:break-all;overflow-wrap:anywhere';
@@ -1478,7 +1479,7 @@ function phDraw(){ const o = $('#phBox'); if (!o) return; o.style.overflowX = 'h
   o.innerHTML = `${close}<h3 style="margin:4px 0">한쪽에만 사진이 있는 짝 ${all.length}개</h3>
   <div style="margin:8px 0;padding:8px;border:2px solid #16a34a;border-radius:8px;${wrap}"><b style="color:#15803d">① 글은 모두 같고 숨은 표시만 다른 것 ${hidL.length}짝</b><br><span class="sub">이름·번호·메일·메모·주소·회사 등 읽는 글은 한 글자도 같고, 아래 숨은 표시만 다릅니다. 첫 화면 초록 단추를 누르고 확인하실 때만 사진 없는 쪽을 지웁니다.</span><br>${tally(cH)}</div>
   <div style="margin:8px 0;padding:8px;border:1px solid #cbd5e1;border-radius:8px;${wrap}"><b>② 글이 다른 것 ${txtL.length}짝</b> (다른 연락처로 두고 지우지 않음, 한 짝이 여러 까닭에 들 수 있음)<br>${tally(cT)}
-  <div style="margin-top:4px;color:#1d4ed8;font-weight:700">이 가운데 전화번호 꼴만 다른 것(붙임표·빈칸 등, 같은 번호) ${num}짝</div>${more ? `<div class="sub">8곳 넘게 달라 일부만 적힌 짝 ${more}개 (②에 둠)</div>` : ''}</div>
+  <div style="margin-top:4px;color:#1d4ed8;font-weight:700">이 가운데 전화번호 꼴만 다른 것(붙임표·빈칸 등, 같은 번호) ${num}짝</div>${more ? `<div class="sub">8곳 넘게 달라 아래 줄에는 일부만 적힌 짝 ${more}개 (①②를 가르는 일은 모든 칸을 견줌)</div>` : ''}</div>
   <div class="row" style="gap:6px;margin:6px 0"><button class="sm" style="${phMode === 'hid' ? 'background:#15803d;color:#fff' : ''}" onclick="phMode='hid';phLim=30;phDraw()">① 숨은 표시만 다른 것 보기 (${hidL.length})</button><button class="sm" style="${phMode === 'txt' ? 'background:#334155;color:#fff' : ''}" onclick="phMode='txt';phLim=30;phDraw()">② 글이 다른 것 보기 (${txtL.length})</button></div>
   <input id="phQ" placeholder="이름으로 찾기 (①② 모두에서 찾음)" value="${esc(phQ)}" style="width:100%;box-sizing:border-box;font-size:16px;padding:8px" oninput="phQ=this.value;phLim=30;clearTimeout(phDraw.t);phDraw.t=setTimeout(()=>{phDraw();const i=$('#phQ');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},400)">
   <div class="sub" style="margin:4px 0">${q ? `찾은 짝 ${list.length}개` : ''}</div>
@@ -1486,7 +1487,7 @@ function phDraw(){ const o = $('#phBox'); if (!o) return; o.style.overflowX = 'h
     return `<div style="border-top:1px solid #e5e7eb;padding:8px 0;${wrap}"><b>${i + 1}. ${esc(g.name)}</b> ${hid ? '<span class="tag" style="background:#dcfce7">① 숨은 표시만 다름</span>' : '<span class="tag">② 글이 다름</span>'}${!hid && phNumOnly(p) ? ' <span class="tag" style="background:#dbeafe">번호 꼴만 다름</span>' : ''}
     <div style="display:flex;gap:8px;margin-top:4px">${simThumb(p.a)}${simThumb(p.b)}</div>
     <div class="sub">왼쪽 = 먼저 저장된 것 ${open(p.a)} · 오른쪽 = 나중 것 ${open(p.b)}${sd ? ` · 사진 있는 쪽: ${sd[0] === +p.a ? '왼쪽' : '오른쪽'}` : ''}</div>
-    ${l.map(t => `<div class="sub" style="margin-top:2px">• ${esc(t)}</div>`).join('')}${(p.d || []).some(t => /^… 그 밖에/.test(t)) ? `<div class="sub" style="color:#b45309">• ${esc((p.d || []).find(t => /^… 그 밖에/.test(t)))} (다 적지 못함)</div>` : ''}</div>`; }).join('')}
+    ${l.map(t => `<div class="sub" style="margin-top:2px">• ${esc(t)}</div>`).join('')}${(p.d || []).some(t => /^… 그 밖에/.test(t)) ? `<div class="sub" style="color:#b45309">• ${esc((p.d || []).find(t => /^… 그 밖에/.test(t)))} (아래 줄은 다 적지 못함, ①② 가름은 모든 칸을 견준 것)</div>` : ''}${p.hk ? `<div class="sub" style="color:#475569">모든 칸을 견준 결과: ${esc(p.hk.map(x => x.replace(/^글:/, '글이 다름 · ').replace(/^숨은:/, '숨은 표시 · ')).join(', '))}</div>` : ''}</div>`; }).join('')}
   ${list.length > phLim ? `<button class="sm" onclick="phLim+=30;phDraw()">더 보기 (${list.length - phLim}개 더)</button>` : ''}
   <div class="sub" style="margin-top:8px">↔ 왼쪽이 먼저 것, 오른쪽이 나중 것입니다. ·는 빈칸, ↵는 줄바꿈입니다.</div>${close}`; }
 function wsOk(){ const n = wsCount(), tot = dupTot(); return n > 0 && tot > 0 && !dupRisky().length; }
