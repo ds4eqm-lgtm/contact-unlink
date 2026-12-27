@@ -268,7 +268,7 @@ window.BTNPLACE={run:run,moved:function(){return moved},ver:4};
 </head>
 <body>
 <div class="holdbar" id="holdbar"></div>
-<header><span id="ver">Ver 0.423</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
+<header><span id="ver">Ver 0.424</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
 <div id="wsTop" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4" title="이름이 같고 메모가 빈칸·줄바꿈·칸 나눔(|)만 다른 연락처입니다. 글자나 숫자가 하나라도 다르면 여기 들어오지 않습니다. 큰 사진 쪽을 남깁니다"></div>
 <div id="bdCard" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4">
   <button class="pri" id="bdBtn" style="width:100%;padding:16px;font-size:20px;background:#15803d" onclick="bdTop()" title="Claude가 보낸 이름 바꾸기·메모 고치기·사진 넣기 묶음입니다. 이 단추 한 번이면 바꿉니다(먼저 3장으로 시험한 뒤). 무엇이 바뀌는지는 아래 [📋 바뀔 목록 보기]로 보실 수 있습니다. 고친 이력에 남아 [◀ 뒤로 되돌리기] 한 번으로 되돌릴 수 있습니다">✔ 확인</button>
@@ -1425,7 +1425,17 @@ function phLines(p){ return (p.d || []).filter(t => !/^작은 사진|^큰 원본
 function phKind(t){ const m = t.match(/^([^:·]+?)\s*(·|:)/); return m ? m[1].trim() : '그 밖'; }
 function phNumOnly(p){ const l = phLines(p); return l.length > 0 && l.every(t => { if (!/^전화번호 · data1:/.test(t)) return false; const m = t.match(/'([^']*)' ↔ '([^']*)'/); if (!m) return false; const x = m[1].replace(/\D/g, ''), y = m[2].replace(/\D/g, ''); return x.startsWith(y) || y.startsWith(x); }); } /* 정규화 번호(data4)가 같아 data1만 다르고, 다른 곳의 숫자도 같음 */
 function phPairs(){ const out = []; try { (exact && exact.near || []).forEach(g => (g.pairs || []).forEach(p => { if (p.ph1 && !p.np) out.push({ g, p }); })); } catch(e){} return out; }
-function phOpen(){ let o = $('#phBox'); if (!o) { o = document.createElement('div'); o.id = 'phBox'; o.style.cssText = 'position:fixed;inset:0;z-index:90;background:#fff;overflow:auto;padding:12px'; document.body.appendChild(o); } o.style.display = ''; phDraw(); o.scrollTop = 0; }
+/* Ver 0.424 (대표님: 무엇이 다른지 보기가 없음): 앱을 다시 열면 찾기 결과가 없어 줄이 숨었다 → 단추를 늘 보이고, 결과가 없으면 누른 자리에서 찾으며 %를 보인다 */
+function phLine(t){ return `<div class="sub" style="margin-top:4px">${t ? esc(t) + ' ' : ''}<button class="sm" style="font-weight:700" onclick="phOpen()">📋 사진 한쪽만 있는데 남긴 짝 · 무엇이 다른지 보기</button></div>`; }
+let phWait = 0;
+{ const _op = window.onProgress; window.onProgress = (pm, m) => { if (phWait) { const o = $('#phBox'); const w = o && o.querySelector('#phPct'); if (w) w.textContent = `같은 연락처 찾는 중 ${Math.max(0, Math.min(100, Math.round((+pm || 0) / 10)))}% · ${m || ''}`; } _op && _op(pm, m); }; }
+function phOpen(){ if (exact) return phOpen0();
+  let o = $('#phBox'); if (!o) { o = document.createElement('div'); o.id = 'phBox'; o.style.cssText = 'position:fixed;inset:0;z-index:90;background:#fff;overflow:auto;padding:12px'; document.body.appendChild(o); } o.style.display = '';
+  o.innerHTML = `<div style="display:flex;justify-content:flex-end"><button class="sm" onclick="phClose()">닫기 ✕</button></div><h3>사진 한쪽만 있는데 남긴 짝</h3><div id="phPct" style="font-size:18px;font-weight:700;color:#15803d">같은 연락처 찾는 중 0% · 끝나면 이 자리에 목록이 나옵니다</div><div class="sub" style="margin-top:6px">닫아도 찾기는 계속되고, 끝나면 첫 화면 초록 칸에 장 수가 나옵니다.</div>`;
+  if (phWait) return; phWait = 1;
+  const go = () => { if (exact) { phWait = 0; return phOpen0(); } const f = window.onDupFound; window.onDupFound = r => { window.onDupFound = f; phWait = 0; f(r); setTimeout(() => { try { window.scrollTo(0, 0); wsTopDraw(); const b = $('#phBox'); if (b && b.style.display !== 'none') phOpen0(); } catch(e){} }, 60); }; dupFind(); };
+  if (working) politeRun(go, '같은 연락처 찾기 (무엇이 다른지 보기)'); else go(); }
+function phOpen0(){ let o = $('#phBox'); if (!o) { o = document.createElement('div'); o.id = 'phBox'; o.style.cssText = 'position:fixed;inset:0;z-index:90;background:#fff;overflow:auto;padding:12px'; document.body.appendChild(o); } o.style.display = ''; phDraw(); o.scrollTop = 0; }
 function phClose(){ const o = $('#phBox'); if (o) o.style.display = 'none'; }
 function phDraw(){ const o = $('#phBox'); if (!o) return; const all = phPairs(), cnt = {}; let num = 0, more = 0;
   all.forEach(({ p }) => { const ks = new Set(phLines(p).map(phKind)); if (p.ph1Why && /숨은 칸/.test(p.ph1Why)) ks.add('계정·즐겨찾기·벨소리 등 숨은 칸'); if (!ks.size) ks.add('그 밖 (8곳 넘게 다름 등)'); ks.forEach(k => cnt[k] = (cnt[k] || 0) + 1); if (phNumOnly(p)) num++; if ((p.d || []).some(t => /^… 그 밖에/.test(t))) more++; });
@@ -1451,19 +1461,19 @@ function wsTopDraw(){ const c = $('#wsTop'); if (!c) return; const n = wsCount()
   if (!dupRun && !ok && np.length) { c.style.padding = '12px'; c.style.border = '3px solid #15803d'; c.style.display = '';
     c.innerHTML = `<button class="pri" style="width:100%;padding:16px;font-size:20px;background:#15803d" onclick="wsGo()">✔ 백업하고 ${np.length}개 지우기</button>
   <div style="margin-top:8px;font-size:16px;font-weight:700;color:#15803d">내용은 100% 같은데 사진이 한쪽에만 있는 것 ${np.length}장 · 사진 있는 쪽을 남깁니다</div>
-  ${n ? `<div class="sub" style="margin-top:4px">빈칸·줄바꿈·|만 다른 것 ${n}장은 잃는 것이 있는 카드가 섞여 이번에는 넣지 않았습니다</div>` : ''}${phTxt ? `<div class="sub" style="margin-top:4px">${esc(phTxt)} <button class="sm" onclick="phOpen()">📋 무엇이 다른지 보기</button></div>` : ''}
+  ${n ? `<div class="sub" style="margin-top:4px">빈칸·줄바꿈·|만 다른 것 ${n}장은 잃는 것이 있는 카드가 섞여 이번에는 넣지 않았습니다</div>` : ''}${phLine(phTxt)}
   <div class="sub" style="margin-top:4px">지울 것만 손실 없이 백업하고, 지우기 바로 전에 한 번 더 견줍니다. [◀ 뒤로 되돌리기]로 되살릴 수 있습니다.</div>
   <button class="sm" style="margin-top:6px" onclick="wsList()">📋 지울 목록 보기</button>`; return; }
   wsTopDraw0(c, n, tot, np, phTxt); }
 function wsTopDraw0(c, n, tot, np, phTxt){
   if (dupRun) { c.style.display = ''; c.innerHTML = `<div style="font-size:18px;font-weight:800;color:#15803d">${esc(dupRunText())}</div><div class="sub" style="margin-top:4px">끝나면 같은 연락처를 저절로 다시 찾습니다</div>`; return; }
-  if (!(n > 0 && tot > 0 && !dupRisky().length)) { const t = simThr() >= 100 ? '같은 연락처 목록이 100%만 보기로 되어 있어 빈칸만 다른 것은 찾지 않습니다' : exact ? `✔ ${wsAt || ''} 찾아봄 · 빈칸·줄바꿈·|만 다른 연락처 ${n ? n + '장이 있지만 잃는 것이 있는 카드가 섞여 아래 목록에서 확인이 필요합니다' : '없습니다 (지울 것 없음)'}` : (working ? '' : '빈칸·줄바꿈·|만 다른 연락처는 곧 저절로 찾습니다');
-    if (!t) { c.style.display = 'none'; c.innerHTML = ''; return; } c.style.display = ''; c.style.padding = '6px 10px'; c.style.border = '1px solid #86efac'; c.innerHTML = `<div class="sub" style="color:#15803d;font-weight:700">${esc(t)}</div>${phTxt ? `<div class="sub" style="margin-top:2px">${esc(phTxt)} <button class="sm" onclick="phOpen()">📋 무엇이 다른지 보기</button></div>` : ''}`; return; }
+  if (!(n > 0 && tot > 0 && !dupRisky().length)) { const t = working && !exact ? '같은 연락처를 찾는 중입니다' : simThr() >= 100 ? '같은 연락처 목록이 100%만 보기로 되어 있어 빈칸만 다른 것은 찾지 않습니다' : exact ? `✔ ${wsAt || ''} 찾아봄 · 빈칸·줄바꿈·|만 다른 연락처 ${n ? n + '장이 있지만 잃는 것이 있는 카드가 섞여 아래 목록에서 확인이 필요합니다' : '없습니다 (지울 것 없음)'}` : (working ? '' : '빈칸·줄바꿈·|만 다른 연락처는 곧 저절로 찾습니다');
+    /* Ver 0.424: 찾는 중에도 칸과 [📋 무엇이 다른지 보기]를 늘 보인다 */ c.style.display = ''; c.style.padding = '6px 10px'; c.style.border = '1px solid #86efac'; c.innerHTML = `<div class="sub" style="color:#15803d;font-weight:700">${esc(t)}</div>${phLine(phTxt)}`; return; }
   c.style.padding = '12px'; c.style.border = '3px solid #15803d';
   const was = c.style.display !== 'none'; c.style.display = ''; if (!was) setTimeout(() => { try { if (c.getBoundingClientRect().top < 120) window.scrollTo(0, 0); } catch(e){} }, 80); /* 새로 나타나면 보이게 */
   c.innerHTML = `<button class="pri" style="width:100%;padding:16px;font-size:20px;background:#15803d" onclick="wsGo()">✔ 백업하고 ${tot + np.length}개 지우기</button>
   <div style="margin-top:8px;font-size:16px;font-weight:700;color:#15803d">빈칸·줄바꿈·| 만 다른 연락처 ${n}장${tot > n ? ` + 지워도 잃는 것 없는 같은 연락처 ${tot - n}장` : ''} · 사진이 큰 쪽을 남깁니다</div>
-  ${np.length ? `<div style="margin-top:4px;font-size:16px;font-weight:700;color:#15803d">+ 내용은 100% 같은데 사진이 한쪽에만 있는 것 ${np.length}장 · 사진 있는 쪽을 남깁니다</div>` : ''}${phTxt ? `<div class="sub" style="margin-top:4px">${esc(phTxt)} <button class="sm" onclick="phOpen()">📋 무엇이 다른지 보기</button></div>` : ''}
+  ${np.length ? `<div style="margin-top:4px;font-size:16px;font-weight:700;color:#15803d">+ 내용은 100% 같은데 사진이 한쪽에만 있는 것 ${np.length}장 · 사진 있는 쪽을 남깁니다</div>` : ''}${phLine(phTxt)}
   <div class="sub" style="margin-top:4px">먼저 전체 백업을 하고, 지우기 바로 전에 한 번 더 견주어 그사이 달라진 것은 빼고 지웁니다. [◀ 뒤로 되돌리기]로 되살릴 수 있습니다.</div>
   <button class="sm" style="margin-top:6px" onclick="wsList()">📋 지울 목록 보기</button>`; }
 function wsList(){ try { moreShow(); } catch(e){} showTab('dup'); drawDup(); setTimeout(() => { try { ($('#dupGo') || $('#dupBox') || document.body).scrollIntoView({ block: 'center' }); } catch(e){} }, 300); }
@@ -1475,7 +1485,8 @@ function wsGo(){ const n = wsCount(), tot = dupTot(), ok = wsOk(), np = wsNp(); 
   else dupDel(true);
   wsTopDraw(); }
 { const _m = window.onDupManyDeleted; window.onDupManyDeleted = r => { _m(r); if (wsAfterNp && !delQ.length && !delRun) { wsAfterNp = false; setTimeout(() => { try { if (wsOk()) dupDel(true); wsTopDraw(); } catch(e){} }, 800); } }; }
-function wsAuto(){ try { if (exact || working || dupRun) return; const at = +(localStorage.getItem('wsAutoAt') || 0); if (Date.now() - at < 3 * 3600e3) return; /* Ver 0.422: 사진 한쪽만 있는 것은 100% 보기에서도 찾음 */
+let wsAutoN = 0; /* Ver 0.424: 앱을 열고 처음 한 번은 3시간을 기다리지 않고 찾는다 (열 때마다 결과가 비어 있으므로) */
+function wsAuto(){ try { if (exact || working || dupRun || phWait) return; const at = +(localStorage.getItem('wsAutoAt') || 0); if (wsAutoN++ && Date.now() - at < 3 * 3600e3) return; /* Ver 0.422: 사진 한쪽만 있는 것은 100% 보기에서도 찾음 */
   localStorage.setItem('wsAutoAt', String(Date.now())); politeRun(() => { if (exact) return; const y = window.scrollY, f = window.onDupFound; window.onDupFound = r => { window.onDupFound = f; f(r); setTimeout(() => { window.scrollTo(0, y); wsTopDraw(); }, 50); }; dupFind(); }, '같은 연락처 저절로 찾기 (빈칸만 다른 것)'); /* 저절로 찾을 때는 화면을 옮기지 않는다 */ } catch(e){} }
 setTimeout(wsAuto, 25000); setInterval(() => { wsAuto(); wsTopDraw(); }, 20000);
 function dupTot(){ return exact ? exact.nd + simCount() : 0; }
