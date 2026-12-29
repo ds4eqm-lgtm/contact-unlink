@@ -268,7 +268,7 @@ window.BTNPLACE={run:run,moved:function(){return moved},ver:4};
 </head>
 <body>
 <div class="holdbar" id="holdbar"></div>
-<header><span id="ver">Ver 0.439</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
+<header><span id="ver">Ver 0.440</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
 <div id="wsTop" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4" title="이름이 같고 메모가 빈칸·줄바꿈·칸 나눔(|)만 다른 연락처입니다. 글자나 숫자가 하나라도 다르면 여기 들어오지 않습니다. 큰 사진 쪽을 남깁니다"></div>
 <div id="sortTop" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #1d4ed8;border-radius:16px;background:#eff6ff" title="상식 용어 연락처를 검색하면 01, 010, 011 … 019, 02 처럼 섞여 보이는 것을 세트마다 01, 02 … 050 차례로 모이게 합니다. 보이는 이름은 한 글자도 바꾸지 않고, 숨은 읽는 이름(발음 이름)에만 번호를 네 자리로 맞춰 넣습니다. 고친 이력에서 되돌릴 수 있습니다"></div>
 <div id="bdCard" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4">
@@ -1612,8 +1612,11 @@ function sortDraw(){ const e = $('#sortTop'); if (!e) return; const r = sortR; i
 function sortList(){ const e = $('#sortList'); if (!e || !sortR) return; if (e.innerHTML) { e.innerHTML = ''; return; }
   e.innerHTML = '<div style="max-height:50vh;overflow:auto;font-size:14px;margin-top:6px">' + (sortR.ex || []).map(x => `<div style="padding:3px 0;border-bottom:1px solid #dbeafe">${esc(x[0])}<br><span style="color:#1d4ed8">읽는 이름: ${esc(x[1])}</span></div>`).join('') + (sortR.n > (sortR.ex || []).length ? `<div>… 그 밖에 ${(sortR.n - sortR.ex.length).toLocaleString()}장</div>` : '') + '</div>'; }
 function sortGo(){ try { const e = $('#sortTop'); if (e) e.innerHTML = '<b style="font-size:18px;color:#1d4ed8">상식 용어 줄 세우는 중입니다 (보이는 이름은 그대로)</b>'; App.sortGo(); } catch(x){ toast('이 판에서는 아직 줄 세우기를 할 수 없습니다'); } }
-window.onSort = r => { sortR = r; if (r && r.auto && r.n > 0) { try { App.sortGo(); } catch(x){} return; } sortDraw(); };
-window.onSortDone = r => { if (r && r.err) { toast('줄 세우기를 하지 못했습니다(이름은 그대로입니다): ' + r.err); sortR = null; sortDraw(); return; }
+let sortBusy = false;
+window.onSort = r => { sortR = r; /* Ver 0.440 (대표님 13:55 "지문을 해서 안 섞인다더니 섞이네"): 보이는 이름은 그대로이고 되돌릴 수 있으므로, 누르지 않아도 저절로 넣는다 */
+  if (r && !r.err && r.n > 0 && !sortBusy) { sortBusy = true; const e = $('#sortTop'); if (e) { e.style.display = ''; e.innerHTML = `<b style="font-size:18px;color:#1d4ed8">🔢 상식 용어 ${r.n.toLocaleString()}장 번호 차례로 줄 세우는 중 (보이는 이름은 그대로, 누르지 않아도 됩니다)</b>`; } try { App.sortGo(); } catch(x){ sortBusy = false; } return; }
+  if (!sortBusy) sortDraw(); };
+window.onSortDone = r => { sortBusy = false; if (r && r.err) { toast('줄 세우기를 하지 못했습니다(이름은 그대로입니다): ' + r.err); sortR = null; sortDraw(); return; }
   sortR = null; sortDraw(); if (r && r.done > 0) toast(`✔ 상식 용어 ${r.done.toLocaleString()}장을 번호 차례로 줄 세웠습니다. 보이는 이름은 그대로입니다${r.failed ? ` (그 사이 바뀌어 건너뛴 ${r.failed}장)` : ''}`); };
 function sortCheck(){ try { if (App.sortScan) App.sortScan(); } catch(x){} } /* Ver 0.439: 같은 연락처 찾기가 돌고 있어도 살핀다(읽기만 하는 짧은 일). 0.438은 찾는 중이면 건너뛰어 파란 단추가 뜨지 않았음 */
 setTimeout(sortCheck, 4000); setInterval(sortCheck, 2 * 60000);
