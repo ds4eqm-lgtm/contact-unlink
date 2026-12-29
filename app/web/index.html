@@ -268,7 +268,7 @@ window.BTNPLACE={run:run,moved:function(){return moved},ver:4};
 </head>
 <body>
 <div class="holdbar" id="holdbar"></div>
-<header><span id="ver">Ver 0.440</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
+<header><span id="ver">Ver 0.441</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
 <div id="wsTop" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4" title="이름이 같고 메모가 빈칸·줄바꿈·칸 나눔(|)만 다른 연락처입니다. 글자나 숫자가 하나라도 다르면 여기 들어오지 않습니다. 큰 사진 쪽을 남깁니다"></div>
 <div id="sortTop" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #1d4ed8;border-radius:16px;background:#eff6ff" title="상식 용어 연락처를 검색하면 01, 010, 011 … 019, 02 처럼 섞여 보이는 것을 세트마다 01, 02 … 050 차례로 모이게 합니다. 보이는 이름은 한 글자도 바꾸지 않고, 숨은 읽는 이름(발음 이름)에만 번호를 네 자리로 맞춰 넣습니다. 고친 이력에서 되돌릴 수 있습니다"></div>
 <div id="bdCard" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4">
@@ -1495,7 +1495,22 @@ function subLine(){ if (!exact) return ''; const c = subCnt(); if (!(c.ok + c.ex
 function subOpen(){ const c = subCnt(); let o = $('#subBox'); if (!o) { o = document.createElement('div'); o.id = 'subBox'; o.style.cssText = 'position:fixed;inset:0;z-index:90;background:#fff;overflow:auto;padding:12px'; document.body.appendChild(o); }
   const close = `<div style="text-align:right"><button onclick="document.getElementById('subBox').remove()">닫기 ✕</button></div>`;
   o.innerHTML = close + `<div style="font-size:17px;font-weight:800;margin:6px 0">직접 볼 것 ${c.x.length}짝 · 사진 없는 쪽에만 있는 글이 있어 지우지 않았습니다</div><div class="sub">이 글을 사진 있는 쪽에 옮기거나 필요 없으면, 사진 없는 쪽을 직접 지우시면 됩니다. 아래 글은 모바일 폰 안에서만 보입니다.</div>`
-    + c.x.slice(0, 500).map(([n, d, k, x]) => `<div style="border-top:1px solid #ddd;padding:8px 0;word-break:break-all"><b>${esc(n || '')}</b><div style="color:#b45309">${x.map(t => esc(t)).join('<br>')}</div><button class="sm" onclick="App.openRaw('${+d}','')">👁 사진 없는 쪽 열어 보기</button> <button class="sm" onclick="App.openRaw('${+k}','')">👁 사진 있는 쪽</button></div>`).join('') + close; }
+    + c.x.slice(0, 500).map(([n, d, k, x]) => `<div style="border-top:1px solid #ddd;padding:8px 0;word-break:break-all"><b>${esc(n || '')}</b><div style="color:#b45309">${x.map(t => esc(t)).join('<br>')}</div><button class="sm" onclick="App.openRaw('${+d}','')">👁 사진 없는 쪽 열어 보기</button> <button class="sm" onclick="App.openRaw('${+k}','')">👁 사진 있는 쪽</button>${opBtns(n, +k, +d, +k, x)}</div>`).join('') + close; }
+/* Ver 0.441 (대표님 2026-12-29 16:33 "한꺼번에 지우는 기능은 위험하고 인지 정리 단계니까 따로따로 … 이것만 지우기 또는 사진이 없는 거 지우기"):
+   한쪽만 사진 있는 짝 목록(②글이 다름·직접 볼 것)에서 짝마다 [🗑 왼쪽만 지우기] [🗑 오른쪽만 지우기] [🗑 사진 없는 쪽 지우기]. 미리 체크 없음, 누른 짝 한 장만 확인 뒤 백업하고 지움, 되돌리기 됨. 한꺼번에 단추는 두지 않음 */
+const opInfo = {}, opDone = {};
+function opBtns(name, a, b, ph, lines){ const key = a + '_' + b; opInfo[key] = { name: name || '', a, b, ph, lines: (lines || []).slice(0, 12) };
+  if (opDone[a] || opDone[b]) return `<div class="sub" id="opst${key}" style="color:#b91c1c;font-weight:700;margin-top:4px">${opDone[a] || opDone[b]}</div>`;
+  const noPh = ph ? (ph === a ? b : a) : 0;
+  return `<div id="opst${key}" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0"><button class="sm" style="background:#fee2e2" onclick="opDel('${key}',${a})">🗑 왼쪽만 지우기</button><button class="sm" style="background:#fee2e2" onclick="opDel('${key}',${b})">🗑 오른쪽만 지우기</button>${noPh ? `<button class="sm" style="background:#b91c1c;color:#fff" onclick="opDel('${key}',${noPh})">🗑 사진 없는 쪽 지우기</button>` : ''}</div>`; }
+function opDel(key, del){ const q = opInfo[key]; if (!q) return; const keep = del === q.a ? q.b : q.a, side = del === q.a ? '왼쪽(먼저 저장된 것)' : '오른쪽(나중 것)', hasPh = q.ph && del === q.ph;
+  if (!confirm(`${q.name}\n${side} 한 장만 지웁니다${hasPh ? ' (⚠ 사진 있는 쪽입니다)' : q.ph ? ' (사진 없는 쪽)' : ''}. 다른 쪽은 그대로 둡니다.${q.lines.length ? `\n\n두 장이 다른 곳 (지우면 이 장에만 있던 것은 없어집니다):\n${q.lines.join('\n')}` : ''}\n\n먼저 이 한 장을 백업하고 지우며, [◀ 뒤로 되돌리기]로 되살릴 수 있습니다.`)) return;
+  const msg = `⏳ 백업 뒤 지우는 중 (${side})`; opDone[q.a] = opDone[q.b] = msg; delQ.push([keep, del]); try { delQDraw(); } catch(e){} delNext();
+  const r = document.getElementById('opst' + key); if (r) r.outerHTML = `<div class="sub" id="opst${key}" style="color:#b91c1c;font-weight:700;margin-top:4px">${msg}</div>`; }
+(function(){ const f0 = window.onDupManyDeleted; window.onDupManyDeleted = r => { try { const gone = (r && r.delIds || []).map(Number), run = (delRun || []).map(q => +q[1]);
+  Object.entries(opInfo).forEach(([key, q]) => { if (!run.includes(q.a) && !run.includes(q.b)) return; const g = gone.includes(q.a) ? q.a : gone.includes(q.b) ? q.b : 0;
+    const m = g ? `✔ ${g === q.a ? '왼쪽' : '오른쪽'} 한 장을 지웠습니다 (백업 뒤, 되돌리기 됨)` : '지우지 못함: 찾은 뒤 바뀌었습니다 · [다시 찾기]'; opDone[q.a] = opDone[q.b] = m;
+    const e = document.getElementById('opst' + key); if (e) e.innerHTML = m; }); } catch(e){} if (f0) return f0(r); }; })();
 /* Ver 0.432 (대표님: 전화번호만 다른 짝을 먼저 눈으로 보고 직접 정함): 이름·양쪽 사진·양쪽 번호를 나란히, 한쪽에만 있는 번호는 색으로.
    (가) 사진 없는 쪽 번호가 사진 있는 쪽에 모두 있음 (나) 사진 없는 쪽에만 있는 번호가 있음 (다) 겹치는 번호가 없음. 미리 체크 없음, 한꺼번에 지우기 없음.
    [사진 없는 쪽 지우기]는 없어지는 번호·글을 확인 창에 적고, 확인할 때만 그 한 장만 백업 뒤 지운다 ([◀ 뒤로 되돌리기]로 되살림) */
@@ -1551,6 +1566,7 @@ function phDraw(){ const o = $('#phBox'); if (!o) return; o.style.overflowX = 'h
     return `<div style="border-top:1px solid #e5e7eb;padding:8px 0;${wrap}"><b>${i + 1}. ${esc(g.name)}</b> ${hid ? '<span class="tag" style="background:#dcfce7">① 숨은 표시만 다름</span>' : '<span class="tag">② 글이 다름</span>'}${!hid && phNumOnly(p) ? ' <span class="tag" style="background:#dbeafe">번호 꼴만 다름</span>' : ''}
     <div style="display:flex;gap:8px;margin-top:4px">${simThumb(p.a)}${simThumb(p.b)}</div>
     <div class="sub">왼쪽 = 먼저 저장된 것 ${open(p.a)} · 오른쪽 = 나중 것 ${open(p.b)}${sd ? ` · 사진 있는 쪽: ${sd[0] === +p.a ? '왼쪽' : '오른쪽'}` : ''}</div>
+    ${opBtns(g.name, +p.a, +p.b, sd ? sd[0] : 0, l)}
     ${l.map(t => `<div class="sub" style="margin-top:2px">• ${esc(t)}</div>`).join('')}${(p.d || []).some(t => /^… 그 밖에/.test(t)) ? `<div class="sub" style="color:#b45309">• ${esc((p.d || []).find(t => /^… 그 밖에/.test(t)))} (아래 줄은 다 적지 못함, ①② 가름은 모든 칸을 견준 것)</div>` : ''}${p.hk ? `<div class="sub" style="color:#475569">모든 칸을 견준 결과: ${esc(p.hk.map(x => x.replace(/^글:/, '글이 다름 · ').replace(/^숨은:/, '숨은 표시 · ')).join(', '))}</div>` : ''}</div>`; }).join('')}
   ${list.length > phLim ? `<button class="sm" onclick="phLim+=30;phDraw()">더 보기 (${list.length - phLim}개 더)</button>` : ''}
   <div class="sub" style="margin-top:8px">↔ 왼쪽이 먼저 것, 오른쪽이 나중 것입니다. ·는 빈칸, ↵는 줄바꿈입니다.</div>${close}`; }
