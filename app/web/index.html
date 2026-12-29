@@ -268,7 +268,7 @@ window.BTNPLACE={run:run,moved:function(){return moved},ver:4};
 </head>
 <body>
 <div class="holdbar" id="holdbar"></div>
-<header><span id="ver">Ver 0.438</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
+<header><span id="ver">Ver 0.439</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
 <div id="wsTop" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4" title="이름이 같고 메모가 빈칸·줄바꿈·칸 나눔(|)만 다른 연락처입니다. 글자나 숫자가 하나라도 다르면 여기 들어오지 않습니다. 큰 사진 쪽을 남깁니다"></div>
 <div id="sortTop" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #1d4ed8;border-radius:16px;background:#eff6ff" title="상식 용어 연락처를 검색하면 01, 010, 011 … 019, 02 처럼 섞여 보이는 것을 세트마다 01, 02 … 050 차례로 모이게 합니다. 보이는 이름은 한 글자도 바꾸지 않고, 숨은 읽는 이름(발음 이름)에만 번호를 네 자리로 맞춰 넣습니다. 고친 이력에서 되돌릴 수 있습니다"></div>
 <div id="bdCard" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4">
@@ -1615,8 +1615,8 @@ function sortGo(){ try { const e = $('#sortTop'); if (e) e.innerHTML = '<b style
 window.onSort = r => { sortR = r; if (r && r.auto && r.n > 0) { try { App.sortGo(); } catch(x){} return; } sortDraw(); };
 window.onSortDone = r => { if (r && r.err) { toast('줄 세우기를 하지 못했습니다(이름은 그대로입니다): ' + r.err); sortR = null; sortDraw(); return; }
   sortR = null; sortDraw(); if (r && r.done > 0) toast(`✔ 상식 용어 ${r.done.toLocaleString()}장을 번호 차례로 줄 세웠습니다. 보이는 이름은 그대로입니다${r.failed ? ` (그 사이 바뀌어 건너뛴 ${r.failed}장)` : ''}`); };
-function sortCheck(){ try { if (App.sortScan && !working) App.sortScan(); } catch(x){} }
-setTimeout(sortCheck, 12000); setInterval(sortCheck, 10 * 60000);
+function sortCheck(){ try { if (App.sortScan) App.sortScan(); } catch(x){} } /* Ver 0.439: 같은 연락처 찾기가 돌고 있어도 살핀다(읽기만 하는 짧은 일). 0.438은 찾는 중이면 건너뛰어 파란 단추가 뜨지 않았음 */
+setTimeout(sortCheck, 4000); setInterval(sortCheck, 2 * 60000);
 function dupTot(){ return exact ? exact.nd + simCount() : 0; }
 function dupRisky(){ return simList().flatMap(g => g.del.filter(simOn).filter(d => !(d.lose400 && d.lose && !d.lose.length)).map(d => ({ ...d, name: d.name || (g.keep && g.keep.name) }))); }
 function dupChk(){ if (!$('#dupP')) return !!exact && !dupRisky().length; const ok = exact && $('#dupP').checked && $('#dupN').value.trim() === String(dupTot()) && $('#dupK').value.trim() === exact.code; $('#dupGo').disabled = !ok; return ok; }
@@ -3553,7 +3553,7 @@ function moreDraw(){ const o = moreOpen(), b = document.getElementById('moreBox'
 function moreTog(){ try { localStorage.setItem('moreOpen', moreOpen() ? '0' : '1'); } catch(e){} moreDraw(); }
 function moreShow(){ if (!moreOpen()) { try { localStorage.setItem('moreOpen', '1'); } catch(e){} moreDraw(); } }
 function moreTick(){ const s = document.getElementById('moreSum'), ib = document.getElementById('idleBig');
-  if (ib) { const vis = id => { const e = document.getElementById(id); return e && e.style.display !== 'none'; }; ib.style.display = vis('bdCard') || vis('ccCard') || vis('daCard') || document.querySelector('#wsTop button.pri') ? 'none' : ''; }
+  if (ib) { const vis = id => { const e = document.getElementById(id); return e && e.style.display !== 'none'; }; ib.style.display = vis('bdCard') || vis('sortTop') || vis('ccCard') || vis('daCard') || document.querySelector('#wsTop button.pri') ? 'none' : ''; }
   if (!s) return; if (moreOpen()) { s.innerHTML = ''; return; }
   const L = [['tidyRes', '🧹 정리'], ['wnMsg', '📥 새 상식 용어'], ['termRes', '📤 내보내기'], ['zeroRes', '🔍 0만 다른 짝'], ['ppRes', '🖼 사진만 다른 것']];
   const out = []; L.forEach(([id, nm]) => { const e = document.getElementById(id); if (!e) return; const x = (e.textContent || '').replace(/\s+/g, ' ').trim(); if (!x || /^누르시면 앱이 고르고/.test(x) || id === 'wnMsg' && !/\d+%|받는 중|넣는 중/.test(x)) return; out.push(`<div>${nm}: ${esc(x.length > 90 ? x.slice(0, 90) + '…' : x)}</div>`); });
