@@ -268,7 +268,7 @@ window.BTNPLACE={run:run,moved:function(){return moved},ver:4};
 </head>
 <body>
 <div class="holdbar" id="holdbar"></div>
-<header><span id="ver">Ver 0.443</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
+<header><span id="ver">Ver 0.444</span><h1 data-k="title">묶인 연락처 풀기</h1><button class="sm" onclick="scan()" data-k="btnRe">⟳ 다시 찾기</button><button class="sm" onclick="ADMLOCK.open()" id="btnAdm" title="관리자 비밀번호·지문" style="margin-left:auto">🔐</button><button class="sm" onclick="shortApp()" id="btnShort">📌 바로가기</button><button class="sm" onclick="updNow()" id="btnUpd">⟳ 업데이트</button></header>
 <div id="wsTop" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4" title="이름이 같고 메모가 빈칸·줄바꿈·칸 나눔(|)만 다른 연락처입니다. 글자나 숫자가 하나라도 다르면 여기 들어오지 않습니다. 큰 사진 쪽을 남깁니다"></div>
 <div id="sortTop" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #1d4ed8;border-radius:16px;background:#eff6ff" title="상식 용어 연락처를 검색하면 01, 010, 011 … 019, 02 처럼 섞여 보이는 것을 세트마다 01, 02 … 050 차례로 모이게 합니다. 보이는 이름은 한 글자도 바꾸지 않고, 숨은 읽는 이름(발음 이름)에만 번호를 네 자리로 맞춰 넣습니다. 고친 이력에서 되돌릴 수 있습니다"></div>
 <div id="bdCard" style="display:none;margin:8px 14px 0;padding:12px;border:3px solid #15803d;border-radius:16px;background:#f0fdf4">
@@ -1496,6 +1496,17 @@ function subOpen(){ const c = subCnt(); let o = $('#subBox'); if (!o) { o = docu
   const close = `<div style="text-align:right"><button onclick="document.getElementById('subBox').remove()">닫기 ✕</button></div>`;
   o.innerHTML = close + `<div style="font-size:17px;font-weight:800;margin:6px 0">직접 볼 것 ${c.x.length}짝 · 사진 없는 쪽에만 있는 글이 있어 지우지 않았습니다</div><div class="sub">이 글을 사진 있는 쪽에 옮기거나 필요 없으면, 사진 없는 쪽을 직접 지우시면 됩니다. 아래 글은 모바일 폰 안에서만 보입니다.</div>`
     + c.x.slice(0, 500).map(([n, d, k, x]) => `<div style="border-top:1px solid #ddd;padding:8px 0;word-break:break-all"><b>${esc(n || '')}</b><div style="color:#b45309">${x.map(t => esc(t)).join('<br>')}</div><button class="sm" onclick="App.openRaw('${+d}','')">👁 사진 없는 쪽 열어 보기</button> <button class="sm" onclick="App.openRaw('${+k}','')">👁 사진 있는 쪽</button>${opBtns(n, +k, +d, +k, x)}</div>`).join('') + close; }
+/* Ver 0.444 (대표님 2026-12-30 "이 똑같은 사람들이 왜 걸러지지 않았는지", 세 번째 물음): 이름 일부를 넣으면 띄어쓰기를 뺀 이름·번호가 같은 장끼리 묶어 짝마다 까닭을 보여 줌. 같은 사람 기준은 그대로, 지우기는 짝마다 고를 때만 */
+let whyQ = '';
+function whyOpen(){ let o = $('#whyBox'); if (!o) { o = document.createElement('div'); o.id = 'whyBox'; o.style.cssText = 'position:fixed;inset:0;z-index:90;background:#fff;overflow:auto;padding:12px'; document.body.appendChild(o); } o.style.display = '';
+  o.innerHTML = `<div style="text-align:right"><button class="sm" onclick="document.getElementById('whyBox').remove()">닫기 ✕</button></div><div style="font-size:18px;font-weight:800;margin:6px 0">이름으로 찾아 왜 안 걸렀는지 보기</div><div class="sub">이름 일부(예: 성을 뺀 이름)를 넣으면, 띄어쓰기를 뺀 이름과 전화번호가 같은 연락처끼리 묶어 어디가 다른지 보여 드립니다. 이 내용은 모바일 폰 밖으로 나가지 않습니다.</div>
+  <div style="display:flex;gap:6px;margin:8px 0"><input id="whyIn" value="${esc(whyQ)}" placeholder="이름 일부" style="flex:1;font-size:18px;padding:8px" onkeydown="if(event.key==='Enter')whyGo()"><button class="pri" onclick="whyGo()">🔍 찾기</button></div><div id="whyOut"></div>`; setTimeout(() => { const i = $('#whyIn'); if (i) i.focus(); }, 100); }
+function whyGo(){ const i = $('#whyIn'); whyQ = i ? i.value.trim() : ''; const e = $('#whyOut'); if (!whyQ) return; if (e) e.innerHTML = '<b>찾는 중…</b>'; try { App.whyLook(whyQ); } catch(x){ if (e) e.innerHTML = '이 판에서는 아직 쓸 수 없습니다. 새 판을 깔아 주세요'; } }
+window.onWhy = r => { const e = $('#whyOut'); if (!e) return; if (r.err) { e.innerHTML = esc(r.err); return; }
+  const open = id => `<a href="#" onclick="App.openRaw('${+id}','');return false">열어 보기</a>`;
+  e.innerHTML = `<div class="sub">찾은 연락처 ${r.found}장${r.cut ? ' (앞 300장만 견줌)' : ''} · 짝이 있는 묶음 ${(r.groups || []).length}개 · 혼자인 것 ${r.single}장</div>` + (r.groups || []).map(g => g.pairs.map((p, i) => `<div style="border-top:1px solid #ddd;padding:8px 0;word-break:break-all"><b>${esc(p.na)}</b>${p.sameName ? '' : ` ↔ <b>${esc(p.nb)}</b>`}<div style="display:flex;gap:8px;margin-top:4px">${simThumb(p.a)}${simThumb(p.b)}</div><div class="sub">왼쪽 ${open(p.a)} · 오른쪽 ${open(p.b)}</div>
+    ${(p.why || []).map(w => `<div style="color:#1d4ed8;font-weight:700">→ ${esc(w)}</div>`).join('')}${(p.hk || []).map(x => `<div class="sub" style="color:#b45309">• ${esc(twKo(x))}</div>`).join('')}${(p.d || []).filter(t => !/^… 그 밖에/.test(t)).slice(0, 15).map(t => `<div class="sub">• ${esc(phPretty(t))}</div>`).join('')}
+    ${opBtns(p.na, +p.a, +p.b, 0, (p.hk || []).map(twKo))}</div>`).join('')).join('') || '<div>이름·번호가 같은 짝이 없습니다</div>'; };
 /* Ver 0.442 (대표님 2026-12-30 어떤 사람 연락처 두 장이 같아 보이는데 왜 걸리지 않았나): 보이는 이름이 똑같고 다른 곳이 이름을 성·이름 칸으로 나눈 모양·저장된 곳(계정)·숨은 표시뿐인 짝.
    대표님 규칙(모든 칸 100% 같아야 같은 사람)에 따라 저절로 지우지 않고, 까닭을 보여 드린 뒤 짝마다 [왼쪽만]·[오른쪽만] 지우기 */
 function twPairs(){ const out = []; try { (exact && exact.near || []).forEach(g => (g.pairs || []).forEach(p => { if (p.twin) out.push({ g, p }); })); } catch(e){} return out; }
@@ -1545,7 +1556,7 @@ let hidOff = {};
 function wsHid(){ try { if (!exact) return []; const busy = new Set([...delQ, ...(delRun || [])].map(q => +q[1])), out = [], seen = new Set();
   (exact.near || []).forEach(g => (g.pairs || []).forEach(p => { if (!phHid(p)) return; const s = phSide(p); if (seen.has(s[1]) || busy.has(s[1]) || hidOff[s[1]]) return; seen.add(s[1]); out.push([s[0], s[1], g.name]); })); /* Ver 0.430: 남길 연락처가 다른 짝에서 지울 쪽이면 그 짝은 뺀다 */ let o2 = out, ch = true; while (ch) { const dels = new Set(o2.map(q => +q[1])); const n2 = o2.filter(q => !dels.has(+q[0])); ch = n2.length !== o2.length; o2 = n2; } return o2; } catch(e){ return []; } }
 /* Ver 0.424 (대표님: 무엇이 다른지 보기가 없음): 앱을 다시 열면 찾기 결과가 없어 줄이 숨었다 → 단추를 늘 보이고, 결과가 없으면 누른 자리에서 찾으며 %를 보인다 */
-function phLine(t){ return `${subLine()}${twLine()}<div class="sub" style="margin-top:4px">${t ? esc(t) + ' ' : ''}<button class="sm" style="font-weight:700" onclick="phOpen()">📋 사진 한쪽만 있는데 남긴 짝 · 무엇이 다른지 보기</button></div>`; }
+function phLine(t){ return `${subLine()}${twLine()}<div style="margin-top:4px"><button class="sm" onclick="whyOpen()">🔍 이름으로 찾아 왜 안 걸렀는지 보기</button></div><div class="sub" style="margin-top:4px">${t ? esc(t) + ' ' : ''}<button class="sm" style="font-weight:700" onclick="phOpen()">📋 사진 한쪽만 있는데 남긴 짝 · 무엇이 다른지 보기</button></div>`; }
 let phWait = 0;
 { const _op = window.onProgress; window.onProgress = (pm, m) => { if (phWait) { const o = $('#phBox'); const w = o && o.querySelector('#phPct'); if (w) w.textContent = `같은 연락처 찾는 중 ${Math.max(0, Math.min(100, Math.round((+pm || 0) / 10)))}% · ${m || ''}`; } _op && _op(pm, m); }; }
 function phOpen(){ if (exact) return phOpen0();
